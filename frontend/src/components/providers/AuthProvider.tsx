@@ -59,14 +59,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setUserId(user.id);
 
-      const { data: profileData, error: profileErr } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
+      const [profileRes, userRoleRes] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase
+          .from("user_roles")
+          .select("role:roles(id, slug, name, description, is_system)")
+          .eq("user_id", user.id),
+      ]);
 
+      const { data: profileData, error: profileErr } = profileRes;
       if (profileErr) {
-        // Keep current state rather than blinking to empty on transient errors
         console.error("Profile fetch error:", profileErr.message);
         setProfile(null);
         setRoles([]);
@@ -77,12 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setProfile((profileData as UserProfile) ?? null);
 
-      const { data: userRoleRows } = await supabase
-        .from("user_roles")
-        .select("role:roles(id, slug, name, description, is_system)")
-        .eq("user_id", user.id);
-
-      const loadedRoles: Role[] = (userRoleRows ?? [])
+      const loadedRoles: Role[] = (userRoleRes.data ?? [])
         .map((row: { role?: Role | Role[] | null }) =>
           Array.isArray(row.role) ? row.role[0] : row.role
         )

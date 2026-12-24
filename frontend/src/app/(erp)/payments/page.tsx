@@ -183,7 +183,7 @@ export default function PaymentsPage() {
               <div className="flex justify-between border-t border-[#E3E5E4] pt-2 text-base"><span className="font-semibold">Amount Received</span><strong className="text-[#399B72]">{formatCurrency(receipt.amount_received)}</strong></div>
               <div className="flex justify-between text-xs"><span className="text-[#777873]">Remaining Balance</span><span>{formatCurrency(receipt.balance_amount)}</span></div>
             </div>
-            <p className="text-center text-xs text-[#A0A19D]">Thank you for your business — TK Web Development Services</p>
+            <p className="text-center text-xs text-[#A0A19D]">Thank you for your business — TK Infotechsoft</p>
           </div>
         </div>
       )}

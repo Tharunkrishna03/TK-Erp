@@ -57,11 +57,11 @@ function LoginForm() {
         <div className="mb-7 text-center">
           <img
             src="/logo.png"
-            alt="TK Web Development ERP"
+            alt="TK Infotechsoft"
             className="mx-auto mb-4 h-16 w-16 rounded-[18px] bg-[#EDEDEA]/60 object-contain p-2 shadow-sm dark:bg-[#282c2a]"
           />
           <h1 className="text-2xl font-extrabold tracking-tight text-[#29291F] dark:text-[#f1f3f2]">
-            TK's ERP
+            TK Infotechsoft
           </h1>
         </div>
 

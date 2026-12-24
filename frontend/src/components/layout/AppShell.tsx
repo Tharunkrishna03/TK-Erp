@@ -63,7 +63,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, roles, can, isLoading, signOut } = useAuth();
+  const { userId, profile, roles, can, isLoading, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -90,7 +90,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setUnreadCount(count ?? 0);
     };
     fetchUnread();
-  }, [profile?.id, pathname]);
+    const timer = window.setInterval(fetchUnread, 60_000);
+    return () => window.clearInterval(timer);
+  }, [profile?.id]);
 
   const toggleTheme = () => {
     const next = !darkMode;
@@ -104,6 +106,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!searchQuery.trim()) return;
     router.push(`/leads?search=${encodeURIComponent(searchQuery.trim())}`);
   };
+
+  useEffect(() => {
+    if (!isLoading && !userId) {
+      router.replace("/login");
+    }
+  }, [isLoading, userId, router]);
+
+  if (!isLoading && !userId) {
+    return null;
+  }
 
   if (!isLoading && profile && !profile.is_active) {
     return (
@@ -168,14 +180,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" onClick={() => setSidebarOpen(false)} className="flex items-center gap-2.5 overflow-hidden">
               <img
                 src="/logo.png"
-                alt="TK Web ERP"
+                alt="TK Infotechsoft"
                 className="h-10 w-10 shrink-0 rounded-[12px] bg-white object-contain p-1 shadow-[0_4px_12px_rgba(41,41,31,0.08)]"
               />
               <div className="leading-tight whitespace-nowrap">
                 <span className="block text-sm font-extrabold tracking-tight text-[#29291F] dark:text-white">
-                  TK Web ERP
+                  TK Infotechsoft
                 </span>
-                <span className="block text-[10px] font-medium text-[#777873]">Agency Suite</span>
+                <span className="block text-[10px] font-medium text-[#777873]">ERP Suite</span>
               </div>
             </Link>
           )}
@@ -213,6 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     onClick={() => setSidebarOpen(false)}
                     title={collapsed ? item.label : undefined}
                     className={cn(
@@ -276,7 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <div className="hidden items-center gap-2 text-xs font-semibold text-[#777873] sm:flex">
-              <span>TK ERP</span>
+              <span>TK Infotechsoft</span>
               <span>/</span>
               <span className="text-[#29291F] dark:text-white">{currentLabel}</span>
             </div>

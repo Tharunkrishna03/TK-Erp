@@ -4,9 +4,9 @@ import { ToastProvider } from "@/components/providers/ToastProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 
 export const metadata: Metadata = {
-  title: "TK Web Development Services ERP",
+  title: "TK Infotechsoft",
   description:
-    "Complete agency ERP from Lead Generation to Project Delivery and Payment.",
+    "TK Infotechsoft — Agency ERP from Lead Generation to Project Delivery and Payment.",
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",
