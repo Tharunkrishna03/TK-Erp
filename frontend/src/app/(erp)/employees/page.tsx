@@ -1,23 +1,43 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Users, UserPlus } from "lucide-react";
+import { Users, UserPlus, Pencil, KeyRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { DEPARTMENTS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import type { Employee, Role } from "@/lib/types";
-import { Button, Card, EmptyState, Input, LoadingState, Modal, PageHeader, Select, StatusBadge } from "@/components/ui";
+import {
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  LoadingState,
+  Modal,
+  PageHeader,
+  Select,
+  StatusBadge,
+} from "@/components/ui";
+
+const EMPLOYMENT_STATUSES = [
+  { label: "Active", value: "active" },
+  { label: "Inactive", value: "inactive" },
+  { label: "On Leave", value: "on_leave" },
+  { label: "Terminated", value: "terminated" },
+];
 
 export default function EmployeesPage() {
-  const { can } = useAuth();
+  const { can, hasRole } = useAuth();
   const { showToast } = useToast();
+  const isAdmin = hasRole("super_admin") || hasRole("admin");
+
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isOpen, setIsOpen] = useState(false);
 
+  // Invite modal state
+  const [isOpen, setIsOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
@@ -26,6 +46,20 @@ export default function EmployeesPage() {
   const [roleSlug, setRoleSlug] = useState("developer");
   const [joiningDate, setJoiningDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+
+  // Edit modal state
+  const [editTarget, setEditTarget] = useState<Employee | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editMobile, setEditMobile] = useState("");
+  const [editDesignation, setEditDesignation] = useState("");
+  const [editDepartment, setEditDepartment] = useState("Developer");
+  const [editStatus, setEditStatus] = useState<Employee["employment_status"]>("active");
+  const [editJoiningDate, setEditJoiningDate] = useState("");
+
+  // Password modal state
+  const [passwordTarget, setPasswordTarget] = useState<Employee | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -71,10 +105,108 @@ export default function EmployeesPage() {
       if (!res.ok) throw new Error(body.error || "Failed to invite employee.");
       showToast("Employee invited!", `Invite email sent to ${email}.`, "success");
       setIsOpen(false);
-      setFullName(""); setEmail(""); setMobile(""); setDesignation("");
+      setFullName("");
+      setEmail("");
+      setMobile("");
+      setDesignation("");
       await loadData();
     } catch (err) {
       showToast("Invite failed", err instanceof Error ? err.message : "Error", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const openEdit = (emp: Employee) => {
+    setEditTarget(emp);
+    setEditName(emp.full_name || "");
+    setEditMobile(emp.mobile || "");
+    setEditDesignation(emp.designation || "");
+    setEditDepartment(emp.department || "Developer");
+    setEditStatus(emp.employment_status || "active");
+    setEditJoiningDate(emp.joining_date || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget || !editName.trim()) return;
+    setIsSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("employees")
+        .update({
+          full_name: editName.trim(),
+          mobile: editMobile.trim() || null,
+          designation: editDesignation.trim() || null,
+          department: editDepartment || null,
+          employment_status: editStatus,
+          joining_date: editJoiningDate || null,
+        })
+        .eq("id", editTarget.id);
+      if (error) throw error;
+
+      if (editTarget.profile_id) {
+        await supabase
+          .from("profiles")
+          .update({
+            full_name: editName.trim(),
+            phone: editMobile.trim() || null,
+            designation: editDesignation.trim() || null,
+            department: editDepartment || null,
+            is_active: editStatus === "active" || editStatus === "on_leave",
+          })
+          .eq("id", editTarget.profile_id);
+      }
+
+      showToast("Employee updated", editName.trim(), "success");
+      setEditTarget(null);
+      await loadData();
+    } catch (err) {
+      showToast("Update failed", err instanceof Error ? err.message : "Error", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const openPasswordModal = (emp: Employee) => {
+    setPasswordTarget(emp);
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordTarget?.profile_id) {
+      showToast("No auth account linked", "This employee does not have a login account yet.", "warning");
+      return;
+    }
+    if (newPassword.length < 8) {
+      showToast("Password too short", "Password must be at least 8 characters.", "warning");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast("Passwords do not match", "Please re-enter the same password.", "warning");
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const res = await fetch("/api/admin/set-employee-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: passwordTarget.profile_id,
+          password: newPassword,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Failed to update password.");
+      showToast("Password updated!", `${passwordTarget.full_name} can now log in with the new password.`, "success");
+      setPasswordTarget(null);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      showToast("Password update failed", err instanceof Error ? err.message : "Error", "error");
     } finally {
       setIsSaving(false);
     }
@@ -84,14 +216,23 @@ export default function EmployeesPage() {
     <>
       <PageHeader
         title="Employee Management"
-        description="Manage authorized agency staff, departments, and roles."
-        actions={can("employees", "create") ? <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<UserPlus className="h-4 w-4" />}>Invite Employee</Button> : undefined}
+        actions={
+          can("employees", "create") ? (
+            <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<UserPlus className="h-4 w-4" />}>
+              Invite Employee
+            </Button>
+          ) : undefined
+        }
       />
 
       {isLoading ? (
         <LoadingState label="Loading employees..." />
       ) : employees.length === 0 ? (
-        <EmptyState icon={<Users className="h-6 w-6" />} title="No employees yet" description="Invite your team members with role-based access." />
+        <EmptyState
+          icon={<Users className="h-6 w-6" />}
+          title="No employees yet"
+          description="Invite your team members with role-based access."
+        />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -103,6 +244,7 @@ export default function EmployeesPage() {
                   <th className="p-3.5">Designation</th>
                   <th className="p-3.5">Joined</th>
                   <th className="p-3.5">Status</th>
+                  <th className="p-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
@@ -116,6 +258,32 @@ export default function EmployeesPage() {
                     <td className="p-3.5 text-xs">{emp.designation || "—"}</td>
                     <td className="p-3.5 text-xs text-[#777873]">{formatDate(emp.joining_date)}</td>
                     <td className="p-3.5"><StatusBadge status={emp.employment_status} /></td>
+                    <td className="p-3.5">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {can("employees", "edit") && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(emp)}
+                            title="Edit employee"
+                            aria-label="Edit employee"
+                            className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#E3E5E4] bg-white text-[#29291F] hover:bg-[#EDEDEA] dark:border-[#323734] dark:bg-[#1f2220] dark:text-[#f1f3f2] dark:hover:bg-[#282c2a]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {isAdmin && emp.profile_id && (
+                          <button
+                            type="button"
+                            onClick={() => openPasswordModal(emp)}
+                            title="Create / reset password"
+                            aria-label="Create or reset password"
+                            className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#29291F] text-white hover:bg-[#3a3a2d] dark:bg-[#FA4548] dark:hover:bg-[#e5393c]"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -124,12 +292,20 @@ export default function EmployeesPage() {
         </Card>
       )}
 
-      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Invite New Employee" description="Sends an authorized invite email via Supabase Admin API.">
+      {/* Invite Employee Modal */}
+      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Invite New Employee">
         <form onSubmit={handleInvite} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Full Name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
             <Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Input label="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+            <Input
+              label="Mobile"
+              type="tel"
+              inputMode="numeric"
+              maxLength={15}
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 15))}
+            />
             <Input label="Designation" value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="e.g. Full-Stack Developer" />
             <Select label="Department" value={department} onChange={(e) => setDepartment(e.target.value)} options={DEPARTMENTS.map((d) => ({ label: d, value: d }))} />
             <Select label="Assigned Role" value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)} options={roles.map((r) => ({ label: r.name, value: r.slug }))} />
@@ -138,6 +314,61 @@ export default function EmployeesPage() {
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
             <Button type="submit" isLoading={isSaving}>Send Invite</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Employee Modal */}
+      <Modal isOpen={editTarget !== null} onClose={() => setEditTarget(null)} title="Edit Employee">
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Full Name" required value={editName} onChange={(e) => setEditName(e.target.value)} />
+            <Input label="Email" value={editTarget?.email || ""} disabled />
+            <Input
+              label="Mobile"
+              type="tel"
+              inputMode="numeric"
+              maxLength={15}
+              value={editMobile}
+              onChange={(e) => setEditMobile(e.target.value.replace(/\D/g, "").slice(0, 15))}
+            />
+            <Input label="Designation" value={editDesignation} onChange={(e) => setEditDesignation(e.target.value)} />
+            <Select label="Department" value={editDepartment} onChange={(e) => setEditDepartment(e.target.value)} options={DEPARTMENTS.map((d) => ({ label: d, value: d }))} />
+            <Select label="Status" value={editStatus} onChange={(e) => setEditStatus(e.target.value as Employee["employment_status"])} options={EMPLOYMENT_STATUSES} />
+            <Input label="Joining Date" type="date" value={editJoiningDate} onChange={(e) => setEditJoiningDate(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setEditTarget(null)}>Cancel</Button>
+            <Button type="submit" isLoading={isSaving}>Save Changes</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Set / Create Password Modal */}
+      <Modal isOpen={passwordTarget !== null} onClose={() => setPasswordTarget(null)} title="Create / Reset Password" size="sm">
+        <form onSubmit={handleSetPassword} className="space-y-4">
+          <Input label="Employee Email" value={passwordTarget?.email || ""} disabled />
+          <Input
+            label="New Password"
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Minimum 8 characters"
+          />
+          <Input
+            label="Confirm Password"
+            type="password"
+            required
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Re-enter password"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setPasswordTarget(null)}>Cancel</Button>
+            <Button type="submit" isLoading={isSaving}>Save Password</Button>
           </div>
         </form>
       </Modal>

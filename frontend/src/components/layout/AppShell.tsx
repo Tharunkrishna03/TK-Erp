@@ -34,10 +34,11 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { NAV_SECTIONS } from "@/lib/constants";
+import { useToast } from "@/components/providers/ToastProvider";
+import { DEPARTMENTS, NAV_SECTIONS } from "@/lib/constants";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui";
+import { Button, Input, Select } from "@/components/ui";
 
 const ICON_MAP: Record<string, React.ReactNode> = {
   LayoutDashboard: <LayoutDashboard className="h-[18px] w-[18px]" />,
@@ -63,12 +64,58 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { userId, profile, roles, can, isLoading, signOut } = useAuth();
+  const { userId, profile, roles, can, isLoading, refreshAuth, signOut } = useAuth();
+  const { showToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // First-time onboarding modal state
+  const [obName, setObName] = useState("");
+  const [obPhone, setObPhone] = useState("");
+  const [obDepartment, setObDepartment] = useState("Developer");
+  const [obDesignation, setObDesignation] = useState("");
+  const [obSaving, setObSaving] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setObName(profile.full_name || "");
+      setObPhone(profile.phone || "");
+      setObDepartment(profile.department || "Developer");
+      setObDesignation(profile.designation || "");
+    }
+  }, [profile]);
+
+  const handleSaveOnboarding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !obName.trim() || !obPhone.trim() || !obDepartment.trim() || !obDesignation.trim()) {
+      showToast("All fields required", "Please fill in all your details to continue.", "warning");
+      return;
+    }
+    setObSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          full_name: obName.trim(),
+          phone: obPhone.replace(/\D/g, "").slice(0, 15) || obPhone.trim(),
+          department: obDepartment.trim(),
+          designation: obDesignation.trim(),
+          onboarding_completed: true,
+        })
+        .eq("id", userId);
+      if (error) throw error;
+      await refreshAuth();
+      showToast("Profile completed!", "Welcome to TK Infotechsoft ERP.", "success");
+    } catch (err) {
+      showToast("Save failed", err instanceof Error ? err.message : "Error", "error");
+    } finally {
+      setObSaving(false);
+    }
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem("tk_erp_theme");
@@ -362,6 +409,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
+
+      {/* Mandatory First-Time Login User Details Modal */}
+      {!isLoading && profile && profile.is_active && !profile.onboarding_completed && (
+        <div className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-[#29291F]/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-[28px] border border-[#E3E5E4] bg-white p-6 shadow-2xl sm:p-7 dark:border-[#323734] dark:bg-[#1f2220]">
+            <div className="mb-5 text-center">
+              <img
+                src="/logo.png"
+                alt="TK Infotechsoft"
+                className="mx-auto mb-3 h-12 w-12 rounded-[14px] bg-[#EDEDEA]/70 object-contain p-1.5"
+              />
+              <h2 className="text-lg font-extrabold text-[#29291F] dark:text-[#f1f3f2]">
+                Complete Your Profile
+              </h2>
+            </div>
+            <form onSubmit={handleSaveOnboarding} className="space-y-3.5">
+              <Input
+                label="Full Name / Username"
+                required
+                value={obName}
+                onChange={(e) => setObName(e.target.value)}
+                placeholder="Enter your display name"
+              />
+              <Input
+                label="Mobile Number"
+                type="tel"
+                inputMode="numeric"
+                required
+                maxLength={15}
+                value={obPhone}
+                onChange={(e) => setObPhone(e.target.value.replace(/\D/g, "").slice(0, 15))}
+                placeholder="Digits only (e.g. 9876543210)"
+              />
+              <Select
+                label="Department"
+                required
+                value={obDepartment}
+                onChange={(e) => setObDepartment(e.target.value)}
+                options={DEPARTMENTS.map((d) => ({ label: d, value: d }))}
+              />
+              <Input
+                label="Job Title / Designation"
+                required
+                value={obDesignation}
+                onChange={(e) => setObDesignation(e.target.value)}
+                placeholder="e.g. Full-Stack Developer"
+              />
+              <Button type="submit" size="lg" className="mt-2 w-full" isLoading={obSaving}>
+                Save &amp; Continue
+              </Button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

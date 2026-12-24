@@ -65,7 +65,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid role selected." }, { status: 400 });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const reqUrl = new URL(request.url);
+    const forwardedHost = request.headers.get("x-forwarded-host");
+    const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
+    const requestOrigin = forwardedHost
+      ? `${forwardedProto}://${forwardedHost}`
+      : reqUrl.origin;
+    const configuredUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+    const appUrl =
+      configuredUrl && !configuredUrl.includes("localhost") && !configuredUrl.includes("127.0.0.1")
+        ? configuredUrl
+        : requestOrigin.replace(/\/+$/, "");
+
     const { data: inviteData, error: inviteErr } = await adminSupabase.auth.admin.inviteUserByEmail(
       body.email,
       {
@@ -85,7 +96,7 @@ export async function POST(request: Request) {
       app_metadata: { role: roleRow.slug },
     });
 
-    // Activate profile & create employee record
+    // Activate profile & create employee record (require first-time onboarding)
     await adminSupabase.from("profiles").upsert({
       id: newUserId,
       email: body.email,
@@ -94,6 +105,7 @@ export async function POST(request: Request) {
       designation: body.designation || null,
       department: body.department || null,
       is_active: true,
+      onboarding_completed: false,
     });
 
     await adminSupabase.from("user_roles").upsert({
