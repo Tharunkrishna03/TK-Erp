@@ -74,6 +74,14 @@ export default function LeaveScreen() {
       contentContainerStyle={{ padding: 16, gap: 14 }}
       refreshControl={<RefreshControl refreshing={leavesQ.isRefetching} onRefresh={() => { leavesQ.refetch(); holidaysQ.refetch(); }} />}
     >
+      {(leavesQ.error || holidaysQ.error) ? (
+        <View style={[styles.card, { borderColor: "#FA454850", backgroundColor: "#FA454812" }]}>
+          <Text style={{ fontSize: 13, fontWeight: "800", color: colors.error }}>Failed to load leave data</Text>
+          <Text style={{ fontSize: 12, color: colors.text }}>
+            {((leavesQ.error || holidaysQ.error) as Error).message}
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.card}>
         <Text style={styles.title}>Apply for Leave</Text>
         <TextInput style={styles.input} value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />

@@ -16,7 +16,7 @@ interface AttendanceRow {
 
 export default function AttendanceScreen() {
   const qc = useQueryClient();
-  const { data = [], refetch, isRefetching } = useQuery({
+  const { data = [], refetch, isRefetching, error } = useQuery({
     queryKey: ["attendance-my"],
     queryFn: () => apiRequest<AttendanceRow[]>("/api/attendance/my/"),
   });
@@ -42,6 +42,12 @@ export default function AttendanceScreen() {
       contentContainerStyle={{ padding: 16, gap: 14 }}
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
     >
+      {error ? (
+        <View style={[styles.card, { borderColor: "#FA454850", backgroundColor: "#FA454812" }]}>
+          <Text style={{ fontSize: 13, fontWeight: "800", color: colors.error }}>Failed to load attendance</Text>
+          <Text style={{ fontSize: 12, color: colors.text, marginTop: 4 }}>{(error as Error).message}</Text>
+        </View>
+      ) : null}
       <View style={styles.card}>
         <Text style={styles.title}>Today ({today})</Text>
         <Text style={styles.sub}>Status: {todayRow?.status || "Not Checked In"}</Text>

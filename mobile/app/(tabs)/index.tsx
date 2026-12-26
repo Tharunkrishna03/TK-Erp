@@ -103,6 +103,12 @@ export default function HomeScreen() {
   });
 
   const refreshing = attQuery.isRefetching || tasksQuery.isRefetching;
+  const firstError =
+    (attQuery.error as Error | null)?.message ||
+    (tasksQuery.error as Error | null)?.message ||
+    (holidaysQuery.error as Error | null)?.message ||
+    (internQuery.error as Error | null)?.message ||
+    null;
 
   return (
     <ScrollView
@@ -120,6 +126,23 @@ export default function HomeScreen() {
         />
       }
     >
+      {firstError ? (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorTitle}>Unable to load data</Text>
+          <Text style={styles.errorText}>{firstError}</Text>
+          <Pressable
+            style={styles.retryBtn}
+            onPress={() => {
+              attQuery.refetch();
+              tasksQuery.refetch();
+              holidaysQuery.refetch();
+              internQuery.refetch();
+            }}
+          >
+            <Text style={styles.retryText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={styles.heroCard}>
         <Text style={styles.greeting}>Hello, {profile?.full_name?.split(" ")[0] || "Team"}</Text>
         <Text style={styles.meta}>
@@ -256,4 +279,9 @@ const styles = StyleSheet.create({
   internHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 10 },
   progressTrack: { height: 8, borderRadius: 8, backgroundColor: colors.border, overflow: "hidden", marginBottom: 6 },
   progressFill: { height: 8, borderRadius: 8, backgroundColor: colors.primary },
+  errorCard: { backgroundColor: "#FA454814", borderRadius: 16, padding: 14, borderWidth: 1, borderColor: "#FA454840", gap: 6 },
+  errorTitle: { fontSize: 13, fontWeight: "800", color: colors.error },
+  errorText: { fontSize: 12, color: colors.text },
+  retryBtn: { alignSelf: "flex-start", backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 10, marginTop: 4 },
+  retryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
 });
