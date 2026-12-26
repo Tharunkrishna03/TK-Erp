@@ -467,12 +467,12 @@ export default function InternshipsPage() {
 
       {/* A4 Printable Certificate */}
       {previewCert && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#29291F]/70 p-4">
+        <div className="print-modal-wrapper fixed inset-0 z-50 overflow-y-auto bg-[#29291F]/70 p-4">
           <div className="no-print mx-auto mb-3 flex max-w-[210mm] justify-end gap-2">
             <Button size="sm" onClick={() => window.print()} leftIcon={<Printer className="h-4 w-4" />}>Print / Save PDF</Button>
             <Button size="sm" variant="outline" onClick={() => setPreviewCert(null)}>Close</Button>
           </div>
-          <div className="print-only-area mx-auto max-w-[210mm] rounded-xl border-8 border-[#29291F] bg-white p-12 text-center text-[#29291F] shadow-2xl">
+          <div className="print-only-area print-keep-border mx-auto max-w-[210mm] rounded-xl border-8 border-[#29291F] bg-white p-12 text-center text-[#29291F] shadow-2xl">
             <img src="/logo.png" alt="TK Infotechsoft" className="mx-auto mb-4 h-20 w-20 object-contain" />
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#FA4548]">Certificate of Completion</p>
             <h2 className="mt-3 text-3xl font-extrabold">TK Infotechsoft</h2>

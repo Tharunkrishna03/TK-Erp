@@ -155,22 +155,71 @@ body {
 }
 
 @media print {
+  html,
   body {
     background: #ffffff !important;
     color: #000000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
+
+  /* Hide all scrollbars and background ERP layout chrome */
+  ::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
   .no-print {
     display: none !important;
   }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-modal-wrapper {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  .print-only-area,
+  .print-only-area * {
+    visibility: visible !important;
+  }
+
   .print-only-area {
     display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
     box-shadow: none !important;
-    border: none !important;
+    border-radius: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: 100% !important;
     background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
+  .print-only-area:not(.print-keep-border) {
+    border: none !important;
+  }
+
   @page {
     size: A4;
     margin: 12mm;

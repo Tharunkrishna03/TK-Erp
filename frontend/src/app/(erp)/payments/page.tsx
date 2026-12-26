@@ -166,7 +166,7 @@ export default function PaymentsPage() {
       </Modal>
 
       {receipt && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 p-4">
+        <div className="print-modal-wrapper fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 p-4">
           <div className="no-print mx-auto mb-3 flex max-w-lg justify-end gap-2">
             <Button size="sm" onClick={() => window.print()} leftIcon={<Printer className="h-4 w-4" />}>Print Receipt</Button>
             <Button size="sm" variant="outline" onClick={() => setReceipt(null)}>Close</Button>
