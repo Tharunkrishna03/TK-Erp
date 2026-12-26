@@ -172,9 +172,24 @@ export default function PaymentsPage() {
             <Button size="sm" variant="outline" onClick={() => setReceipt(null)}>Close</Button>
           </div>
           <div className="print-only-area mx-auto max-w-lg rounded-xl bg-white p-8 text-[#29291F] shadow-2xl">
-            <h2 className="text-xl font-black text-[#29291F]">Payment Receipt</h2>
-            <p className="font-mono text-xs text-[#777873]">{receipt.invoice_number} · {formatDate(receipt.payment_date)}</p>
-            <div className="my-5 space-y-2 border-y border-[#E3E5E4] py-4 text-sm">
+            <div className="flex items-center justify-between border-b-2 border-[#FA4548] pb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.png"
+                  alt="TK Infotechsoft"
+                  className="h-12 w-12 shrink-0 object-contain"
+                />
+                <div>
+                  <h2 className="text-lg font-black text-[#29291F]">TK Infotechsoft</h2>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#777873]">Payment Receipt / Bill</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-xs font-bold text-[#FA4548]">{receipt.invoice_number}</p>
+                <p className="text-xs text-[#777873]">{formatDate(receipt.payment_date)}</p>
+              </div>
+            </div>
+            <div className="my-5 space-y-2 border-b border-[#E3E5E4] pb-4 text-sm">
               <div className="flex justify-between"><span className="text-[#777873]">Client</span><strong>{receipt.client?.business_name}</strong></div>
               <div className="flex justify-between"><span className="text-[#777873]">Project</span><strong>{receipt.project?.name}</strong></div>
               <div className="flex justify-between"><span className="text-[#777873]">Stage</span><span>{receipt.payment_stage}</span></div>

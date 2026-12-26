@@ -473,9 +473,10 @@ export default function InternshipsPage() {
             <Button size="sm" variant="outline" onClick={() => setPreviewCert(null)}>Close</Button>
           </div>
           <div className="print-only-area mx-auto max-w-[210mm] rounded-xl border-8 border-[#29291F] bg-white p-12 text-center text-[#29291F] shadow-2xl">
-            <img src="/logo.png" alt="TK Infotechsoft" className="mx-auto mb-4 h-16 w-16 object-contain" />
+            <img src="/logo.png" alt="TK Infotechsoft" className="mx-auto mb-4 h-20 w-20 object-contain" />
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#FA4548]">Certificate of Completion</p>
-            <h2 className="mt-4 text-3xl font-extrabold">TK Infotechsoft</h2>
+            <h2 className="mt-3 text-3xl font-extrabold">TK Infotechsoft</h2>
+            <p className="mt-1 text-xs font-medium text-[#777873]">(Training partner of MC TECH INDUSTRIAL SCHOOL)</p>
             <p className="mt-8 text-sm text-[#777873]">This is to certify that</p>
             <p className="mt-2 text-3xl font-black text-[#29291F]">{previewCert.intern_name}</p>
             <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-[#777873]">

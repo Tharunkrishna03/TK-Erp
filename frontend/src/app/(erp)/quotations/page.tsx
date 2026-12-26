@@ -409,10 +409,17 @@ export default function QuotationsPage() {
           </div>
           <div className="print-only-area mx-auto min-h-[297mm] max-w-[210mm] rounded-xl bg-white p-10 text-[#29291F] shadow-2xl">
             <div className="flex items-start justify-between border-b-2 border-[#FA4548] pb-6">
-              <div>
-                <h2 className="text-2xl font-black text-[#29291F]">{company?.company_name || "TK Web Development Services"}</h2>
-                {company?.address && <p className="text-xs text-[#777873]">{company.address}</p>}
-                <p className="text-xs text-[#777873]">{[company?.phone, company?.email, company?.website].filter(Boolean).join(" · ")}</p>
+              <div className="flex items-start gap-4">
+                <img
+                  src="/logo.png"
+                  alt={company?.company_name || "TK Infotechsoft"}
+                  className="h-16 w-16 shrink-0 object-contain"
+                />
+                <div>
+                  <h2 className="text-2xl font-black text-[#29291F]">{company?.company_name || "TK Infotechsoft"}</h2>
+                  {company?.address && <p className="text-xs text-[#777873]">{company.address}</p>}
+                  <p className="text-xs text-[#777873]">{[company?.phone, company?.email, company?.website].filter(Boolean).join(" · ")}</p>
+                </div>
               </div>
               <div className="text-right">
                 <p className="text-xl font-extrabold uppercase tracking-wider text-[#29291F]">Quotation</p>
