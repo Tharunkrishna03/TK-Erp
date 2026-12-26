@@ -14,7 +14,6 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
-import { backendFetch } from "@/lib/backend";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 interface AiTable {
@@ -89,9 +88,14 @@ export function TkAiAssistant() {
   const loadHistory = useCallback(async () => {
     if (!userId || historyLoaded) return;
     try {
-      const data = await backendFetch<
-        { id: string; role: "user" | "assistant"; content: string; metadata?: { table?: AiTable; links?: AiLink[]; as_of?: string } }[]
-      >("/api/ai/history/");
+      const r = await fetch("/api/ai/history/");
+      if (!r.ok) return;
+      const data = (await r.json()) as {
+        id: string;
+        role: "user" | "assistant";
+        content: string;
+        metadata?: { table?: AiTable; links?: AiLink[]; as_of?: string };
+      }[];
       setMessages(
         data.map((m) => ({
           id: m.id,
@@ -103,7 +107,7 @@ export function TkAiAssistant() {
         }))
       );
     } catch {
-      // Backend offline or empty — keep clean state
+      // Keep clean state
     } finally {
       setHistoryLoaded(true);
     }
@@ -127,21 +131,27 @@ export function TkAiAssistant() {
     if (!textOverride) setInput("");
     setLoading(true);
     try {
-      const res = await backendFetch<{
-        answer: string;
+      const r = await fetch("/api/ai/chat/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      const res = (await r.json()) as {
+        answer?: string;
+        error?: string;
         table?: AiTable | null;
         links?: AiLink[];
         as_of?: string;
-      }>("/api/ai/chat/", {
-        method: "POST",
-        body: JSON.stringify({ message: text }),
-      });
+      };
+      if (!r.ok || !res.answer) {
+        throw new Error(res.error || "Unable to fetch AI response.");
+      }
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          content: res.answer,
+          content: res.answer!,
           table: res.table ?? null,
           links: res.links ?? [],
           as_of: res.as_of,
@@ -166,7 +176,7 @@ export function TkAiAssistant() {
 
   const clearHistory = async () => {
     try {
-      await backendFetch("/api/ai/history/", { method: "DELETE" });
+      await fetch("/api/ai/history/", { method: "DELETE" });
     } catch {}
     setMessages([]);
   };
