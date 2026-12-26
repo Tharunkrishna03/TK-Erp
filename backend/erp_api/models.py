@@ -367,3 +367,16 @@ class CompanySettings(models.Model):
     class Meta:
         managed = False
         db_table = "company_settings"
+
+
+class AiChatMessage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(Profile, on_delete=models.CASCADE, db_column="user_id")
+    role = models.TextField()
+    content = models.TextField()
+    metadata = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = "ai_chat_messages"

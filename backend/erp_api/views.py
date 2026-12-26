@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from .models import (
     ActivityLog,
+    AiChatMessage,
     Attendance,
     Client,
     CompanySettings,
@@ -169,3 +170,65 @@ class RoleViewSet(viewsets.ReadOnlyModelViewSet):
 class CompanySettingsViewSet(viewsets.ModelViewSet):
     serializer_class = CompanySettingsSerializer
     queryset = CompanySettings.objects.all()
+
+
+# ---------------------------------------------------------------------------
+# TK AI Assistant Endpoints (strictly authenticated & user-isolated)
+# ---------------------------------------------------------------------------
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def ai_chat(request):
+    from .ai_assistant import answer_question
+
+    message = str(request.data.get("message") or "").strip()
+    if not message:
+        return Response({"error": "Message is required."}, status=400)
+    if len(message) > 1000:
+        return Response({"error": "Message too long (max 1000 characters)."}, status=400)
+
+    # Read last assistant intent for follow-up conversation memory
+    last_msg = (
+        AiChatMessage.objects.filter(user_id=request.user.id, role="assistant")
+        .order_by("-created_at")
+        .first()
+    )
+    last_intent = (last_msg.metadata or {}).get("intent") if last_msg else None
+
+    AiChatMessage.objects.create(user_id=request.user.id, role="user", content=message, metadata={})
+    result = answer_question(request.user, message, last_intent=last_intent)
+    AiChatMessage.objects.create(
+        user_id=request.user.id,
+        role="assistant",
+        content=result["answer"],
+        metadata={
+            "intent": result.get("intent"),
+            "table": result.get("table"),
+            "links": result.get("links", []),
+            "as_of": result.get("as_of"),
+        },
+    )
+    return Response(result)
+
+
+@api_view(["GET", "DELETE"])
+@permission_classes([IsAuthenticated])
+def ai_history(request):
+    if request.method == "DELETE":
+        AiChatMessage.objects.filter(user_id=request.user.id).delete()
+        return Response({"ok": True})
+
+    rows = list(
+        AiChatMessage.objects.filter(user_id=request.user.id).order_by("created_at")[:50]
+    )
+    return Response(
+        [
+            {
+                "id": str(r.id),
+                "role": r.role,
+                "content": r.content,
+                "metadata": r.metadata or {},
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ]
+    )

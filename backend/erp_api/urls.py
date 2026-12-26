@@ -24,5 +24,7 @@ urlpatterns = [
     path("health/", views.health_check, name="health-check"),
     path("auth/me/", views.auth_me, name="auth-me"),
     path("dashboard/", views.dashboard_stats, name="dashboard-stats"),
+    path("ai/chat/", views.ai_chat, name="ai-chat"),
+    path("ai/history/", views.ai_history, name="ai-history"),
     path("", include(router.urls)),
 ]
