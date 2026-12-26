@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { supabase } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase, supabaseConfigError } from "@/lib/supabase";
 
 export interface EmployeeProfile {
   id: string;
@@ -29,13 +29,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   isReady: false,
 
   loadSession: async () => {
+    if (!isSupabaseConfigured) {
+      set({ userId: null, profile: null, isReady: true });
+      return;
+    }
+
     if (!authListenerAttached) {
       authListenerAttached = true;
-      supabase.auth.onAuthStateChange((event, session) => {
-        if (event === "SIGNED_OUT" || !session?.user) {
-          set({ userId: null, profile: null, isReady: true });
-        }
-      });
+      try {
+        supabase.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT" || !session?.user) {
+            set({ userId: null, profile: null, isReady: true });
+          }
+        });
+      } catch {
+        // Ignore listener setup failures on restricted devices
+      }
     }
 
     try {
@@ -64,6 +73,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   signIn: async (email, password) => {
+    if (!isSupabaseConfigured) {
+      throw new Error(supabaseConfigError || "App is not configured for Supabase.");
+    }
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
