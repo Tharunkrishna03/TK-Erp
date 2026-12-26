@@ -21,12 +21,23 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
+let authListenerAttached = false;
+
 export const useAuthStore = create<AuthState>((set) => ({
   userId: null,
   profile: null,
   isReady: false,
 
   loadSession: async () => {
+    if (!authListenerAttached) {
+      authListenerAttached = true;
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_OUT" || !session?.user) {
+          set({ userId: null, profile: null, isReady: true });
+        }
+      });
+    }
+
     try {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
@@ -39,7 +50,14 @@ export const useAuthStore = create<AuthState>((set) => ({
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
-      set({ userId: user.id, profile: (prof as EmployeeProfile) ?? null, isReady: true });
+
+      if (!prof || !prof.is_active) {
+        await supabase.auth.signOut();
+        set({ userId: null, profile: null, isReady: true });
+        return;
+      }
+
+      set({ userId: user.id, profile: prof as EmployeeProfile, isReady: true });
     } catch {
       set({ userId: null, profile: null, isReady: true });
     }
@@ -47,10 +65,12 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signIn: async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     });
-    if (error || !data.user) throw new Error(error?.message || "Sign in failed.");
+    if (error || !data.user) {
+      throw new Error(error?.message || "Invalid email or password.");
+    }
     const { data: prof } = await supabase
       .from("profiles")
       .select("*")
@@ -58,7 +78,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       .maybeSingle();
     if (!prof || !prof.is_active) {
       await supabase.auth.signOut();
-      throw new Error("Account is pending Super Admin activation.");
+      throw new Error("Account is pending administrator activation.");
     }
     set({ userId: data.user.id, profile: prof as EmployeeProfile, isReady: true });
   },

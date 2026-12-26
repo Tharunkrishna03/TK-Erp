@@ -6,7 +6,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/theme/colors";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 30_000,
+      refetchOnReconnect: true,
+    },
+  },
+});
 
 function AuthGate() {
   const { userId, isReady, loadSession } = useAuthStore();

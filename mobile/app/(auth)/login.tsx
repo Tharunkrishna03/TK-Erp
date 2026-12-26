@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -39,9 +40,11 @@ export default function LoginScreen() {
       style={styles.container}
     >
       <View style={styles.card}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoText}>TK</Text>
-        </View>
+        <Image
+          source={require("../../assets/splash-icon.png")}
+          style={styles.logoImage}
+          resizeMode="contain"
+        />
         <Text style={styles.title}>TK Employee</Text>
         <Text style={styles.subtitle}>TK Infotechsoft</Text>
 
@@ -85,8 +88,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg, justifyContent: "center", padding: 20 },
   card: { backgroundColor: colors.card, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: colors.border },
-  logoBadge: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.primary, alignSelf: "center", alignItems: "center", justifyContent: "center", marginBottom: 14 },
-  logoText: { color: "#FFFFFF", fontWeight: "800", fontSize: 18 },
+  logoImage: { width: 72, height: 72, alignSelf: "center", marginBottom: 12 },
   title: { fontSize: 22, fontWeight: "800", color: colors.text, textAlign: "center" },
   subtitle: { fontSize: 13, color: colors.textSecondary, textAlign: "center", marginBottom: 24 },
   label: { fontSize: 12, fontWeight: "600", color: colors.text, marginBottom: 6, marginTop: 10 },
