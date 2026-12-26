@@ -1,7 +1,7 @@
 import { supabase } from "./supabase";
 
 const RAW_API_URL = (process.env.EXPO_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 45000;
 
 function getApiBaseUrl(): string {
   if (!RAW_API_URL) {
