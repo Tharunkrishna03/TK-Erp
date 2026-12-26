@@ -19,6 +19,7 @@ export type ErpModule =
   | "milestones"
   | "payments"
   | "employees"
+  | "internships"
   | "attendance"
   | "leaves"
   | "reports"

@@ -181,6 +181,7 @@ export const ALL_MODULES: { id: ErpModule; label: string }[] = [
   { id: "milestones", label: "Milestones" },
   { id: "payments", label: "Payments" },
   { id: "employees", label: "Employee Management" },
+  { id: "internships", label: "Internship Management" },
   { id: "attendance", label: "Attendance" },
   { id: "leaves", label: "Leave Management" },
   { id: "reports", label: "Reports" },
@@ -239,6 +240,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Employees",
     items: [
       { label: "Employee Management", href: "/employees", module: "employees", icon: "Users" },
+      { label: "Internship Management", href: "/internships", module: "internships", icon: "GraduationCap" },
       { label: "Attendance", href: "/attendance", module: "attendance", icon: "Clock" },
       { label: "Leave Management", href: "/leaves", module: "leaves", icon: "CalendarOff" },
     ],

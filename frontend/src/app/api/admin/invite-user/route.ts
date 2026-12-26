@@ -114,17 +114,19 @@ export async function POST(request: Request) {
       assigned_by: caller.id,
     });
 
-    await adminSupabase.from("employees").insert({
-      profile_id: newUserId,
-      full_name: body.full_name,
-      email: body.email,
-      mobile: body.mobile || null,
-      designation: body.designation || null,
-      department: body.department || null,
-      joining_date: body.joining_date || null,
-      employment_status: "active",
-      created_by: caller.id,
-    });
+    if (roleRow.slug !== "intern") {
+      await adminSupabase.from("employees").insert({
+        profile_id: newUserId,
+        full_name: body.full_name,
+        email: body.email,
+        mobile: body.mobile || null,
+        designation: body.designation || null,
+        department: body.department || null,
+        joining_date: body.joining_date || null,
+        employment_status: "active",
+        created_by: caller.id,
+      });
+    }
 
     await adminSupabase.from("activity_logs").insert({
       user_id: caller.id,

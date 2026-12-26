@@ -29,6 +29,31 @@ interface HolidayRow {
   holiday_type: string;
 }
 
+interface InternMeResponse {
+  intern: {
+    id: string;
+    intern_code: string;
+    program_title?: string | null;
+    duration_label?: string | null;
+    domain?: string | null;
+    mentor_name?: string | null;
+    mentor_email?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    progress_percentage: number;
+    status: string;
+  } | null;
+  evaluation: {
+    final_score: number;
+    feedback?: string | null;
+    evaluated_at: string;
+  } | null;
+  certificate: {
+    certificate_number: string;
+    issue_date: string;
+  } | null;
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -46,6 +71,13 @@ export default function HomeScreen() {
     queryKey: ["holidays"],
     queryFn: () => apiRequest<HolidayRow[]>("/api/company-holidays/"),
   });
+  const internQuery = useQuery({
+    queryKey: ["internship-me"],
+    queryFn: () => apiRequest<InternMeResponse>("/api/internships/me/"),
+  });
+  const intern = internQuery.data?.intern ?? null;
+  const internEval = internQuery.data?.evaluation ?? null;
+  const internCert = internQuery.data?.certificate ?? null;
 
   const today = new Date().toISOString().slice(0, 10);
   const todayAtt = (attQuery.data ?? []).find((a) => a.attendance_date === today);
@@ -83,6 +115,7 @@ export default function HomeScreen() {
             attQuery.refetch();
             tasksQuery.refetch();
             holidaysQuery.refetch();
+            internQuery.refetch();
           }}
         />
       }
@@ -119,6 +152,67 @@ export default function HomeScreen() {
           <Text style={[styles.kpiValue, { color: colors.success }]}>{completedTasks}</Text>
         </Pressable>
       </View>
+
+      {intern ? (
+        <View style={styles.card}>
+          <View style={styles.internHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>My Internship</Text>
+              <Text style={styles.itemTitle}>{intern.program_title || "Internship Track"}</Text>
+              <Text style={styles.itemSub}>
+                {intern.intern_code} · {intern.duration_label || "Ongoing"}
+                {intern.domain ? ` · ${intern.domain}` : ""}
+              </Text>
+            </View>
+            <Text style={styles.datePill}>{intern.status}</Text>
+          </View>
+
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.min(100, Math.max(0, intern.progress_percentage || 0))}%` },
+              ]}
+            />
+          </View>
+          <Text style={styles.itemSub}>Progress: {intern.progress_percentage || 0}%</Text>
+
+          <View style={styles.listItem}>
+            <Text style={styles.itemSub}>Mentor</Text>
+            <Text style={styles.itemTitle}>{intern.mentor_name || "Unassigned"}</Text>
+          </View>
+          {(intern.start_date || intern.end_date) ? (
+            <View style={styles.listItem}>
+              <Text style={styles.itemSub}>Duration</Text>
+              <Text style={styles.itemSub}>
+                {intern.start_date || "—"} to {intern.end_date || "—"}
+              </Text>
+            </View>
+          ) : null}
+          {internEval ? (
+            <View style={styles.listItem}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.itemTitle}>Latest Evaluation</Text>
+                {internEval.feedback ? <Text style={styles.itemSub}>{internEval.feedback}</Text> : null}
+              </View>
+              <Text style={[styles.datePill, { color: colors.success, backgroundColor: "#399B721A" }]}>
+                {internEval.final_score}%
+              </Text>
+            </View>
+          ) : null}
+          {internCert ? (
+            <View style={styles.listItem}>
+              <View>
+                <Text style={styles.itemTitle}>Certificate Issued</Text>
+                <Text style={styles.itemSub}>{internCert.certificate_number}</Text>
+              </View>
+              <Text style={[styles.datePill, { color: colors.success, backgroundColor: "#399B721A" }]}>
+                {internCert.issue_date}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Upcoming Holidays</Text>
@@ -159,4 +253,7 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 14, fontWeight: "600", color: colors.text },
   itemSub: { fontSize: 11, color: colors.textSecondary },
   datePill: { fontSize: 11, fontWeight: "700", color: colors.primary, backgroundColor: "#FA45481A", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  internHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 10 },
+  progressTrack: { height: 8, borderRadius: 8, backgroundColor: colors.border, overflow: "hidden", marginBottom: 6 },
+  progressFill: { height: 8, borderRadius: 8, backgroundColor: colors.primary },
 });

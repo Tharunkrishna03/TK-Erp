@@ -1,10 +1,31 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
+import { apiRequest } from "@/lib/api";
 import { colors } from "@/theme/colors";
+
+interface InternMeResponse {
+  intern: {
+    intern_code: string;
+    program_title?: string | null;
+    duration_label?: string | null;
+    mentor_name?: string | null;
+    status: string;
+  } | null;
+  evaluation: { final_score: number } | null;
+  certificate: { certificate_number: string; issue_date: string } | null;
+}
 
 export default function ProfileScreen() {
   const { profile, signOut } = useAuthStore();
+  const internQuery = useQuery({
+    queryKey: ["internship-me"],
+    queryFn: () => apiRequest<InternMeResponse>("/api/internships/me/"),
+  });
+  const intern = internQuery.data?.intern ?? null;
+  const evaluation = internQuery.data?.evaluation ?? null;
+  const cert = internQuery.data?.certificate ?? null;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, gap: 14 }}>
@@ -23,6 +44,21 @@ export default function ProfileScreen() {
         <View style={styles.row}><Text style={styles.label}>Designation</Text><Text style={styles.val}>{profile?.designation || "—"}</Text></View>
         <View style={styles.row}><Text style={styles.label}>Phone</Text><Text style={styles.val}>{profile?.phone || "—"}</Text></View>
       </View>
+
+      {intern ? (
+        <View style={styles.card}>
+          <View style={styles.row}><Text style={styles.label}>Intern ID</Text><Text style={styles.val}>{intern.intern_code}</Text></View>
+          <View style={styles.row}><Text style={styles.label}>Program</Text><Text style={styles.val}>{intern.program_title || "—"}</Text></View>
+          <View style={styles.row}><Text style={styles.label}>Mentor</Text><Text style={styles.val}>{intern.mentor_name || "Unassigned"}</Text></View>
+          <View style={styles.row}><Text style={styles.label}>Status</Text><Text style={styles.val}>{intern.status}</Text></View>
+          {evaluation ? (
+            <View style={styles.row}><Text style={styles.label}>Evaluation</Text><Text style={[styles.val, { color: colors.success }]}>{evaluation.final_score}%</Text></View>
+          ) : null}
+          {cert ? (
+            <View style={styles.row}><Text style={styles.label}>Certificate</Text><Text style={[styles.val, { color: colors.success }]}>{cert.certificate_number}</Text></View>
+          ) : null}
+        </View>
+      ) : null}
 
       <Pressable style={styles.logoutBtn} onPress={signOut}>
         <Text style={styles.logoutText}>Sign Out</Text>
