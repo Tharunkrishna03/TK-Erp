@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "TK Employee",
+    "slug": "tk-employee",
+    "scheme": "tk-employee",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tkinfotechsoft.employee"
+    },
+    "android": {
+      "package": "com.tkinfotechsoft.employee",
+      "adaptiveIcon": {
+        "backgroundColor": "#E5EBED"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

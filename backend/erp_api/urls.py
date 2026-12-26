@@ -1,6 +1,6 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from . import views
+from . import views, mobile_views
 
 router = DefaultRouter()
 router.register(r"leads", views.LeadViewSet, basename="lead")
@@ -26,5 +26,16 @@ urlpatterns = [
     path("dashboard/", views.dashboard_stats, name="dashboard-stats"),
     path("ai/chat/", views.ai_chat, name="ai-chat"),
     path("ai/history/", views.ai_history, name="ai-history"),
+    # TK Employee Mobile App Endpoints
+    path("attendance/check-in/", mobile_views.mobile_check_in, name="mobile-check-in"),
+    path("attendance/check-out/", mobile_views.mobile_check_out, name="mobile-check-out"),
+    path("attendance/my/", mobile_views.mobile_attendance_my, name="mobile-attendance-my"),
+    path("tasks/my/", mobile_views.mobile_tasks_my, name="mobile-tasks-my"),
+    path("tasks/<uuid:pk>/status/", mobile_views.mobile_task_status, name="mobile-task-status"),
+    path("leaves/my/", mobile_views.mobile_leaves_my, name="mobile-leaves-my"),
+    path("leaves/balance/", mobile_views.mobile_leave_balance, name="mobile-leave-balance"),
+    path("company-holidays/", mobile_views.mobile_company_holidays, name="mobile-company-holidays"),
+    path("notifications/<uuid:pk>/read/", mobile_views.mobile_notification_read, name="mobile-notification-read"),
+    path("devices/register/", mobile_views.mobile_register_device, name="mobile-register-device"),
     path("", include(router.urls)),
 ]
