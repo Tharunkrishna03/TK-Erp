@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.tkinfotechsoft.employee",
-      "versionCode": 3,
+      "versionCode": 4,
       "softwareKeyboardLayoutMode": "pan",
       "permissions": [
         "INTERNET",
@@ -35,7 +35,12 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": ["./assets/fonts/Ionicons.ttf"]
+        }
+      ],
       "expo-asset"
     ],
     "experiments": {
