@@ -55,14 +55,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: roleRow, error: roleErr } = await adminSupabase
+    const { data: roleRow, error: roleErr } = await serverSupabase
       .from("roles")
       .select("id, slug")
       .eq("slug", body.role_slug)
       .single();
 
     if (roleErr || !roleRow) {
-      return NextResponse.json({ error: "Invalid role selected." }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: roleErr?.message
+            ? `Role lookup failed (${body.role_slug}): ${roleErr.message}`
+            : `Invalid role selected: ${body.role_slug}`,
+        },
+        { status: 400 }
+      );
     }
 
     const reqUrl = new URL(request.url);
