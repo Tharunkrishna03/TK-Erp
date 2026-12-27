@@ -26,22 +26,26 @@ const secureStorageAdapter = {
 };
 
 const supabaseUrl = (process.env.EXPO_PUBLIC_SUPABASE_URL || "").trim();
-const supabaseAnonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+const supabasePublishableKey = (
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+  ""
+).trim();
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
 export const supabaseConfigError = isSupabaseConfigured
   ? null
-  : !supabaseUrl && !supabaseAnonKey
-    ? "Missing EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY."
+  : !supabaseUrl && !supabasePublishableKey
+    ? "Missing EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY."
     : !supabaseUrl
       ? "Missing EXPO_PUBLIC_SUPABASE_URL."
-      : "Missing EXPO_PUBLIC_SUPABASE_ANON_KEY.";
+      : "Missing EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.";
 
 // Safe initialization: never throw at module import time in production APKs.
 export const supabase = createClient(
   supabaseUrl || "https://placeholder.supabase.co",
-  supabaseAnonKey || "missing-anon-key",
+  supabasePublishableKey || "missing-publishable-key",
   {
     auth: {
       storage: secureStorageAdapter,

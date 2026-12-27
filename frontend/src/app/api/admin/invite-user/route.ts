@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "SUPABASE_SERVICE_ROLE_KEY is not configured on the server. Add it to .env.local to send email invites.",
+            "SUPABASE_SECRET_KEY is not configured on the server. Add it to your server environment variables to send email invites.",
         },
         { status: 503 }
       );

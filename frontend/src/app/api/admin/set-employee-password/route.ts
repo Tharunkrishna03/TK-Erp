@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     const adminSupabase = createAdminSupabaseClient();
     if (!adminSupabase) {
       return NextResponse.json(
-        { error: "SUPABASE_SERVICE_ROLE_KEY is not configured on the server." },
+        { error: "SUPABASE_SECRET_KEY is not configured on the server." },
         { status: 503 }
       );
     }
