@@ -52,6 +52,7 @@ interface ProgramRow {
 
 interface AppRow {
   id: string;
+  program_id?: string | null;
   candidate_name: string;
   email: string;
   mobile?: string | null;
@@ -130,6 +131,27 @@ export default function InternshipsPage() {
   // Certificate print preview
   const [previewCert, setPreviewCert] = useState<CertRow | null>(null);
 
+  // Add Application modal
+  const [isAppOpen, setIsAppOpen] = useState(false);
+  const [aName, setAName] = useState("");
+  const [aEmail, setAEmail] = useState("");
+  const [aMobile, setAMobile] = useState("");
+  const [aProgram, setAProgram] = useState("");
+  const [aCollege, setACollege] = useState("");
+  const [aDegree, setADegree] = useState("");
+  const [aDept, setADept] = useState("");
+  const [aGradYear, setAGradYear] = useState("");
+  const [aSkills, setASkills] = useState("");
+  const [aResumeUrl, setAResumeUrl] = useState("");
+  const [aStatus, setAStatus] = useState("Applied");
+
+  // Onboard selected candidate modal
+  const [onboardTarget, setOnboardTarget] = useState<AppRow | null>(null);
+  const [obMentor, setObMentor] = useState("");
+  const [obDept, setObDept] = useState("Developer");
+  const [obStart, setObStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [obEnd, setObEnd] = useState("");
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -204,6 +226,106 @@ export default function InternshipsPage() {
     await loadData();
   };
 
+  const handleSaveApplication = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aName.trim() || !aEmail.trim()) return;
+    setIsSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from("internship_applications").insert({
+        program_id: aProgram || null,
+        candidate_name: aName.trim(),
+        email: aEmail.trim().toLowerCase(),
+        mobile: aMobile.trim() || null,
+        college: aCollege.trim() || null,
+        degree: aDegree.trim() || null,
+        department: aDept.trim() || null,
+        graduation_year: aGradYear ? Number(aGradYear) : null,
+        skills: aSkills.trim() || null,
+        resume_url: aResumeUrl.trim() || null,
+        status: aStatus,
+        reviewed_by: userId,
+      });
+      if (error) throw error;
+      showToast("Application added", aName.trim(), "success");
+      setIsAppOpen(false);
+      setAName("");
+      setAEmail("");
+      setAMobile("");
+      setAProgram("");
+      setACollege("");
+      setADegree("");
+      setADept("");
+      setAGradYear("");
+      setASkills("");
+      setAResumeUrl("");
+      setAStatus("Applied");
+      setTab("applications");
+      await loadData();
+    } catch (err) {
+      showToast("Save failed", err instanceof Error ? err.message : "Error", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleOnboardIntern = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onboardTarget) return;
+    setIsSaving(true);
+    try {
+      const supabase = createClient();
+      const existing = profiles.find(
+        (p) => p.email.toLowerCase() === onboardTarget.email.toLowerCase()
+      );
+      let profileId = existing?.id || "";
+
+      if (!profileId) {
+        const res = await fetch("/api/admin/invite-user", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: onboardTarget.email,
+            full_name: onboardTarget.candidate_name,
+            role_slug: "intern",
+            designation: "Intern",
+            department: obDept,
+            mobile: onboardTarget.mobile || undefined,
+            joining_date: obStart || undefined,
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.user_id) {
+          throw new Error(payload.error || "Failed to invite intern user.");
+        }
+        profileId = payload.user_id;
+      }
+
+      const { error } = await supabase.from("intern_profiles").insert({
+        profile_id: profileId,
+        application_id: onboardTarget.id,
+        program_id: onboardTarget.program_id || null,
+        mentor_id: obMentor || null,
+        department: obDept,
+        start_date: obStart || null,
+        end_date: obEnd || null,
+        status: "Active",
+      });
+      if (error) throw error;
+
+      showToast("Intern onboarded!", onboardTarget.candidate_name, "success");
+      setOnboardTarget(null);
+      setObMentor("");
+      setObEnd("");
+      setTab("interns");
+      await loadData();
+    } catch (err) {
+      showToast("Onboarding failed", err instanceof Error ? err.message : "Error", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSaveEvaluation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evalTarget) return;
@@ -265,9 +387,14 @@ export default function InternshipsPage() {
         title="Internship Management"
         actions={
           isAdminHr ? (
-            <Button size="sm" onClick={() => setIsProgOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
-              New Program
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setIsAppOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                Add Application
+              </Button>
+              <Button size="sm" onClick={() => setIsProgOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                New Program
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -334,6 +461,7 @@ export default function InternshipsPage() {
                     <th className="p-3.5">Program</th>
                     <th className="p-3.5">College</th>
                     <th className="p-3.5">Status</th>
+                    <th className="p-3.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E3E5E4]">
@@ -346,6 +474,13 @@ export default function InternshipsPage() {
                         <select value={a.status} onChange={(e) => updateAppStatus(a.id, e.target.value)} className="rounded-[10px] border border-[#E3E5E4] bg-white px-2.5 py-1 text-xs">
                           {APP_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                         </select>
+                      </td>
+                      <td className="p-3.5 text-right">
+                        {a.status === "Selected" && (
+                          <Button size="xs" onClick={() => setOnboardTarget(a)}>
+                            Onboard
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -413,6 +548,63 @@ export default function InternshipsPage() {
           ))}
         </Card>
       )}
+
+      {/* Add Candidate Application Modal */}
+      <Modal isOpen={isAppOpen} onClose={() => setIsAppOpen(false)} title="Add Candidate Application" size="lg">
+        <form onSubmit={handleSaveApplication} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Candidate Name" required value={aName} onChange={(e) => setAName(e.target.value)} placeholder="Full name" />
+            <Input label="Email" type="email" required value={aEmail} onChange={(e) => setAEmail(e.target.value)} placeholder="candidate@example.com" />
+            <Input
+              label="Mobile"
+              type="tel"
+              inputMode="numeric"
+              maxLength={15}
+              value={aMobile}
+              onChange={(e) => setAMobile(e.target.value.replace(/\D/g, "").slice(0, 15))}
+              placeholder="Digits only"
+            />
+            <Select
+              label="Preferred Program"
+              placeholder="Select program"
+              value={aProgram}
+              onChange={(e) => setAProgram(e.target.value)}
+              options={programs.map((p) => ({ label: p.title, value: p.id }))}
+            />
+            <Input label="College / University" value={aCollege} onChange={(e) => setACollege(e.target.value)} />
+            <Input label="Degree" value={aDegree} onChange={(e) => setADegree(e.target.value)} placeholder="e.g. B.E / BCA / MCA" />
+            <Input label="Department" value={aDept} onChange={(e) => setADept(e.target.value)} placeholder="e.g. Computer Science" />
+            <Input label="Graduation Year" type="number" min={2000} max={2035} value={aGradYear} onChange={(e) => setAGradYear(e.target.value)} placeholder="2026" />
+            <Input label="Skills" value={aSkills} onChange={(e) => setASkills(e.target.value)} placeholder="React, Node.js, Python" />
+            <Select label="Status" value={aStatus} onChange={(e) => setAStatus(e.target.value)} options={APP_STATUSES.map((s) => ({ label: s, value: s }))} />
+          </div>
+          <Input label="Resume URL (optional)" type="url" value={aResumeUrl} onChange={(e) => setAResumeUrl(e.target.value)} placeholder="https://drive.google.com/..." />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setIsAppOpen(false)}>Cancel</Button>
+            <Button type="submit" isLoading={isSaving}>Save Application</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Onboard Selected Intern Modal */}
+      <Modal isOpen={onboardTarget !== null} onClose={() => setOnboardTarget(null)} title="Onboard Intern">
+        <form onSubmit={handleOnboardIntern} className="space-y-4">
+          <div className="rounded-[14px] bg-[#EDEDEA]/60 p-3 text-xs">
+            <p className="font-bold text-[#29291F]">{onboardTarget?.candidate_name}</p>
+            <p className="text-[#777873]">{onboardTarget?.email} · {onboardTarget?.program?.title || "Internship"}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Department" value={obDept} onChange={(e) => setObDept(e.target.value)} />
+            <Select label="Assign Mentor" placeholder="Select mentor" value={obMentor} onChange={(e) => setObMentor(e.target.value)} options={profiles.map((u) => ({ label: u.full_name || u.email, value: u.id }))} />
+            <Input label="Start Date" type="date" value={obStart} onChange={(e) => setObStart(e.target.value)} />
+            <Input label="End Date" type="date" value={obEnd} onChange={(e) => setObEnd(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOnboardTarget(null)}>Cancel</Button>
+            <Button type="submit" isLoading={isSaving}>Onboard &amp; Grant Access</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* New Program Modal */}
       <Modal isOpen={isProgOpen} onClose={() => setIsProgOpen(false)} title="Create Internship Program">
