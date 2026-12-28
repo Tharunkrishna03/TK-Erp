@@ -189,3 +189,143 @@ def mobile_register_device(request):
             [str(request.user.id), token, platform],
         )
     return Response({"ok": True})
+
+
+ALLOWED_LEAVE_TYPES = {
+    "Casual Leave",
+    "Sick Leave",
+    "Earned Leave",
+    "Personal Leave",
+    "Unpaid Leave",
+    "Optional Holiday",
+}
+ALLOWED_LEAVE_DURATIONS = {"Full Day", "First Half", "Second Half"}
+
+
+def _calculate_working_days(start_d, end_d, duration_type: str) -> float:
+    if duration_type in ("First Half", "Second Half"):
+        return 0.5
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT start_date, end_date
+            FROM public.company_holidays
+            WHERE is_published = true AND status = 'Active'
+              AND end_date >= %s AND start_date <= %s
+            """,
+            [start_d, end_d],
+        )
+        holidays = set()
+        for h_start, h_end in cur.fetchall():
+            d = h_start
+            while d <= h_end:
+                holidays.add(d)
+                d += timedelta(days=1)
+
+    total = 0.0
+    cur_d = start_d
+    while cur_d <= end_d:
+        # 5 = Saturday, 6 = Sunday
+        if cur_d.weekday() < 5 and cur_d not in holidays:
+            total += 1.0
+        cur_d += timedelta(days=1)
+    return total
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mobile_leave_apply(request):
+    user = request.user
+    leave_type = str(request.data.get("leave_type") or "Casual Leave").strip()
+    if leave_type not in ALLOWED_LEAVE_TYPES:
+        return Response({"error": "Invalid leave type."}, status=status.HTTP_400_BAD_REQUEST)
+
+    duration_type = str(request.data.get("duration_type") or "Full Day").strip()
+    if duration_type not in ALLOWED_LEAVE_DURATIONS:
+        return Response({"error": "Invalid leave duration."}, status=status.HTTP_400_BAD_REQUEST)
+
+    reason = str(request.data.get("reason") or "").strip()
+    if not reason:
+        return Response({"error": "Reason is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        start_d = datetime.strptime(str(request.data.get("start_date") or "").strip(), "%Y-%m-%d").date()
+        end_raw = str(request.data.get("end_date") or start_d.isoformat()).strip()
+        end_d = start_d if duration_type != "Full Day" else datetime.strptime(end_raw, "%Y-%m-%d").date()
+    except ValueError:
+        return Response({"error": "Dates must be in YYYY-MM-DD format."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if end_d < start_d:
+        return Response({"error": "End date cannot be before start date."}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Prevent overlapping Pending or Approved leave requests
+    has_overlap = LeaveRequest.objects.filter(
+        user_id=user.id,
+        status__in=("Pending", "Approved"),
+        start_date__lte=end_d,
+        end_date__gte=start_d,
+    ).exists()
+    if has_overlap:
+        return Response(
+            {"error": "You already have a pending or approved leave request overlapping these dates."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    days_count = _calculate_working_days(start_d, end_d, duration_type)
+    if days_count <= 0:
+        return Response(
+            {"error": "Selected dates fall entirely on weekends or company holidays."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    leave = LeaveRequest.objects.create(
+        user_id=user.id,
+        leave_type=leave_type,
+        start_date=start_d,
+        end_date=end_d,
+        duration_type=duration_type,
+        days_count=days_count,
+        reason=reason,
+        status="Pending",
+    )
+
+    # Notify active HR / Admin / Super Admin reviewers in ERP
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ur.user_id
+            FROM public.user_roles ur
+            JOIN public.roles r ON r.id = ur.role_id
+            WHERE r.slug IN ('super_admin', 'admin', 'hr_manager', 'sales_manager', 'project_manager')
+              AND ur.user_id <> %s
+            """,
+            [str(user.id)],
+        )
+        reviewer_ids = [row[0] for row in cur.fetchall()]
+        for rid in reviewer_ids:
+            cur.execute(
+                """
+                INSERT INTO public.notifications (user_id, type, title, message, link_url)
+                VALUES (%s, 'leave_request', %s, %s, '/leaves')
+                """,
+                [
+                    str(rid),
+                    f"New Leave Request: {user.full_name or user.email}",
+                    f"{leave_type} ({days_count:g}d) from {start_d} to {end_d}",
+                ],
+            )
+
+    return Response(LeaveRequestSerializer(leave).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mobile_leave_cancel(request, pk):
+    leave = LeaveRequest.objects.filter(id=pk, user_id=request.user.id).first()
+    if not leave:
+        return Response({"error": "Leave request not found."}, status=status.HTTP_404_NOT_FOUND)
+    if leave.status != "Pending":
+        return Response({"error": "Only pending leave requests can be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+    leave.status = "Cancelled"
+    leave.save(update_fields=["status", "updated_at"])
+    return Response(LeaveRequestSerializer(leave).data)
