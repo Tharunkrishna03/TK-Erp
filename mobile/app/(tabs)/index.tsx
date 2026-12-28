@@ -29,6 +29,14 @@ interface HolidayRow {
   holiday_type: string;
 }
 
+interface NotificationRow {
+  id: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 interface InternMeResponse {
   intern: {
     id: string;
@@ -70,6 +78,18 @@ export default function HomeScreen() {
   const holidaysQuery = useQuery({
     queryKey: ["holidays"],
     queryFn: () => apiRequest<HolidayRow[]>("/api/company-holidays/"),
+  });
+  const notifsQuery = useQuery({
+    queryKey: ["notifications-my"],
+    queryFn: async () => {
+      const res = await apiRequest<NotificationRow[] | { results?: NotificationRow[] }>("/api/notifications/");
+      return Array.isArray(res) ? res : res?.results ?? [];
+    },
+  });
+  const unreadNotifs = (notifsQuery.data ?? []).filter((n) => !n.is_read).slice(0, 5);
+  const markRead = useMutation({
+    mutationFn: (id: string) => apiRequest(`/api/notifications/${id}/read/`, { method: "PATCH" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications-my"] }),
   });
   const internQuery = useQuery({
     queryKey: ["internship-me"],
@@ -122,6 +142,7 @@ export default function HomeScreen() {
             tasksQuery.refetch();
             holidaysQuery.refetch();
             internQuery.refetch();
+            notifsQuery.refetch();
           }}
         />
       }
@@ -175,6 +196,25 @@ export default function HomeScreen() {
           <Text style={[styles.kpiValue, { color: colors.success }]}>{completedTasks}</Text>
         </Pressable>
       </View>
+
+      {unreadNotifs.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Notifications ({unreadNotifs.length} new)</Text>
+          {unreadNotifs.map((n) => (
+            <Pressable
+              key={n.id}
+              style={styles.listItem}
+              onPress={() => markRead.mutate(n.id)}
+            >
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.itemTitle}>{n.title}</Text>
+                <Text style={styles.itemSub}>{n.message}</Text>
+              </View>
+              <Text style={styles.datePill}>Mark Read</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       {intern ? (
         <View style={styles.card}>

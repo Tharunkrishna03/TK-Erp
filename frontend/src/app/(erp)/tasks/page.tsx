@@ -82,7 +82,19 @@ export default function TasksPage() {
         created_by: userId,
       });
       if (error) throw error;
-      showToast("Task created", title, "success");
+
+      if (assignedTo && assignedTo !== userId) {
+        const projectName = projects.find((p) => p.id === projectId)?.name || "Project";
+        await supabase.from("notifications").insert({
+          user_id: assignedTo,
+          type: "task_assigned",
+          title: "New Task Assigned",
+          message: `${title.trim()} (${projectName})${dueDate ? ` · Due ${dueDate}` : ""}`,
+          link_url: "/tasks",
+        });
+      }
+
+      showToast("Task created", assignedTo ? "Task saved and assignee notified." : title, "success");
       setIsOpen(false);
       setTitle(""); setDescription("");
       await loadData();
