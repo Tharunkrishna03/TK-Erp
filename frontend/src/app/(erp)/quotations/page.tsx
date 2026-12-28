@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, FileText, Printer, Trash2, CheckCircle2, ArrowRightCircle, Share2 } from "lucide-react";
+import { Plus, FileText, Printer, Trash2, CheckCircle2, ArrowRightCircle, Share2, GitBranch, History } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -42,6 +42,8 @@ export default function QuotationsPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  const [revisingFrom, setRevisingFrom] = useState<Quotation | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<Quotation | null>(null);
   const [previewQuote, setPreviewQuote] = useState<(Quotation & { items: QuotationItem[] }) | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [convertTarget, setConvertTarget] = useState<Quotation | null>(null);
@@ -144,16 +146,89 @@ export default function QuotationsPage() {
     return { subtotal, discount, tax, grand: taxable + tax };
   }, [items, taxRate]);
 
+  const getRootId = (q: Quotation): string => q.parent_quotation_id || q.id;
+
+  const getRevisionChain = useCallback(
+    (q: Quotation): Quotation[] => {
+      const rootId = getRootId(q);
+      return quotations
+        .filter((x) => x.id === rootId || x.parent_quotation_id === rootId)
+        .sort((a, b) => a.version - b.version);
+    },
+    [quotations]
+  );
+
+  const openNewBuilder = () => {
+    setRevisingFrom(null);
+    setLeadId("");
+    setClientBusinessName("");
+    setContactPerson("");
+    setClientEmail("");
+    setClientMobile("");
+    setClientAddress("");
+    setValidUntil("");
+    setDeliveryTimeline("2-3 Weeks");
+    setPaymentTerms("50% Advance, 50% Before Handover");
+    setScopeOfWork("");
+    setTerms("");
+    setItems([EMPTY_ITEM()]);
+    setIsBuilderOpen(true);
+  };
+
+  const openRevision = async (q: Quotation) => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("quotation_items")
+      .select("*")
+      .eq("quotation_id", q.id)
+      .order("sort_order");
+    if (error) {
+      showToast("Failed to load items", error.message, "error");
+      return;
+    }
+    setRevisingFrom(q);
+    setLeadId(q.lead_id || "");
+    setClientBusinessName(q.client_business_name || "");
+    setContactPerson(q.contact_person || "");
+    setClientEmail(q.client_email || "");
+    setClientMobile(q.client_mobile || "");
+    setClientAddress(q.client_address || "");
+    setValidUntil(q.valid_until || "");
+    setTaxRate(Number(q.tax_rate ?? company?.default_tax_rate ?? 18));
+    setDeliveryTimeline(q.delivery_timeline || "2-3 Weeks");
+    setPaymentTerms(q.payment_terms || "50% Advance, 50% Before Handover");
+    setScopeOfWork(q.scope_of_work || "");
+    setTerms(q.terms_and_conditions || "");
+    const clonedItems = ((data ?? []) as QuotationItem[]).map((it) => ({
+      service_category: it.service_category,
+      description: it.description,
+      quantity: Number(it.quantity),
+      unit_price: Number(it.unit_price),
+      discount: Number(it.discount || 0),
+      tax_rate: Number(it.tax_rate ?? q.tax_rate ?? 18),
+      line_total: Number(it.line_total || 0),
+    }));
+    setItems(clonedItems.length > 0 ? clonedItems : [EMPTY_ITEM()]);
+    setIsBuilderOpen(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientBusinessName.trim() || items.length === 0) return;
     setIsSaving(true);
     try {
       const supabase = createClient();
+      const rootId = revisingFrom ? getRootId(revisingFrom) : null;
+      const nextVersion = revisingFrom
+        ? Math.max(...getRevisionChain(revisingFrom).map((x) => x.version), revisingFrom.version) + 1
+        : 1;
+
       const { data: q, error: qErr } = await supabase
         .from("quotations")
         .insert({
           lead_id: leadId || null,
+          parent_quotation_id: rootId,
+          version: nextVersion,
           quotation_date: todayIso(),
           valid_until: validUntil || null,
           client_business_name: clientBusinessName.trim(),
@@ -192,8 +267,13 @@ export default function QuotationsPage() {
       const { error: iErr } = await supabase.from("quotation_items").insert(itemRows);
       if (iErr) throw iErr;
 
-      showToast("Quotation created", `${q.quotation_number} saved.`, "success");
+      showToast(
+        revisingFrom ? `Revision v${nextVersion} created` : "Quotation created",
+        `${q.quotation_number} saved.`,
+        "success"
+      );
       setIsBuilderOpen(false);
+      setRevisingFrom(null);
       await loadData();
     } catch (err) {
       showToast("Save failed", err instanceof Error ? err.message : "Error", "error");
@@ -253,7 +333,7 @@ export default function QuotationsPage() {
         description="Build A4 printable website development proposals and convert accepted quotes into projects."
         actions={
           can("quotations", "create") ? (
-            <Button size="sm" onClick={() => setIsBuilderOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+            <Button size="sm" onClick={openNewBuilder} leftIcon={<Plus className="h-4 w-4" />}>
               New Quotation
             </Button>
           ) : undefined
@@ -304,6 +384,12 @@ export default function QuotationsPage() {
                     <td className="p-3.5">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button size="xs" variant="outline" onClick={() => openPreview(q)} leftIcon={<Printer className="h-3.5 w-3.5" />}>A4 Preview</Button>
+                        {can("quotations", "create") && (
+                          <Button size="xs" variant="outline" onClick={() => openRevision(q)} title="Create revised version" leftIcon={<GitBranch className="h-3.5 w-3.5" />}>Revise</Button>
+                        )}
+                        {getRevisionChain(q).length > 1 && (
+                          <Button size="xs" variant="ghost" onClick={() => setHistoryTarget(q)} title="View revision history"><History className="h-3.5 w-3.5" /></Button>
+                        )}
                         <Button size="xs" variant="ghost" onClick={() => shareWhatsApp(q)} title="Share via WhatsApp"><Share2 className="h-3.5 w-3.5" /></Button>
                         {q.status !== "Accepted" && (can("quotations", "approve") || can("projects", "create")) && (
                           <Button size="xs" variant="primary" onClick={() => handleConvertToProject(q)} leftIcon={<ArrowRightCircle className="h-3.5 w-3.5" />}>Convert to Project</Button>
@@ -319,8 +405,32 @@ export default function QuotationsPage() {
       )}
 
       {/* Quotation Builder Modal */}
-      <Modal isOpen={isBuilderOpen} onClose={() => setIsBuilderOpen(false)} title="Create Website Quotation" size="2xl">
+      <Modal
+        isOpen={isBuilderOpen}
+        onClose={() => {
+          setIsBuilderOpen(false);
+          setRevisingFrom(null);
+        }}
+        title={
+          revisingFrom
+            ? `Revise Quotation (${revisingFrom.quotation_number} v${revisingFrom.version})`
+            : "Create Website Quotation"
+        }
+        size="2xl"
+      >
         <form onSubmit={handleSave} className="space-y-5">
+          {revisingFrom && (
+            <div className="flex items-center justify-between rounded-[14px] border border-[#E9A23B]/40 bg-[#E9A23B]/10 px-3.5 py-2.5 text-xs text-[#29291F] dark:text-[#f1f3f2]">
+              <span className="font-semibold">
+                Creating revision{" "}
+                <strong>
+                  v{Math.max(...getRevisionChain(revisingFrom).map((x) => x.version), revisingFrom.version) + 1}
+                </strong>{" "}
+                from {revisingFrom.quotation_number} (v{revisingFrom.version})
+              </span>
+              <span className="text-[#777873]">Original version stays intact</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Select
               label="Link Lead (optional)"
@@ -477,6 +587,66 @@ export default function QuotationsPage() {
           </div>
         </div>
       )}
+      <Modal
+        isOpen={historyTarget !== null}
+        onClose={() => setHistoryTarget(null)}
+        title={
+          historyTarget
+            ? `Revision History — ${historyTarget.client_business_name}`
+            : "Revision History"
+        }
+        size="lg"
+      >
+        {historyTarget && (
+          <div className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
+            {getRevisionChain(historyTarget).map((rev) => (
+              <div key={rev.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#FA4548]">
+                      {rev.quotation_number}
+                    </span>
+                    <span className="rounded-[8px] bg-[#EDEDEA] px-2 py-0.5 text-[11px] font-bold text-[#29291F] dark:bg-[#282c2a] dark:text-white">
+                      v{rev.version}
+                    </span>
+                    <StatusBadge status={rev.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-[#777873]">
+                    {formatDate(rev.quotation_date)} · {formatCurrency(rev.grand_total, rev.currency)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setHistoryTarget(null);
+                      openPreview(rev);
+                    }}
+                    leftIcon={<Printer className="h-3.5 w-3.5" />}
+                  >
+                    Preview
+                  </Button>
+                  {can("quotations", "create") && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setHistoryTarget(null);
+                        openRevision(rev);
+                      }}
+                      leftIcon={<GitBranch className="h-3.5 w-3.5" />}
+                    >
+                      Revise
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
       <ConfirmDialog
         isOpen={convertTarget !== null}
         onClose={() => setConvertTarget(null)}
