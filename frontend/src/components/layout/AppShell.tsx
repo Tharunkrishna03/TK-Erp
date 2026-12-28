@@ -41,6 +41,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { Button, Input, Select } from "@/components/ui";
 import { TkAiAssistant } from "@/components/ai/TkAiAssistant";
+import { FormDirtyGuard } from "@/components/providers/FormDirtyGuard";
 
 const ICON_MAP: Record<string, React.ReactNode> = {
   LayoutDashboard: <LayoutDashboard className="h-[18px] w-[18px]" />,
@@ -467,6 +468,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+      <FormDirtyGuard />
       <TkAiAssistant />
     </div>
   );
