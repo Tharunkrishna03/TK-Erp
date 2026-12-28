@@ -41,17 +41,37 @@ export default function QuotationsPage() {
   const [search, setSearch] = useState("");
   const [leads, setLeads] = useState<Pick<Lead, "id" | "business_name" | "contact_person" | "email" | "mobile" | "location">[]>([]);
 
+  const groupedQuotations = useMemo(() => {
+    const groups = new Map<string, Quotation[]>();
+    for (const item of quotations) {
+      const rootId = item.parent_quotation_id || item.id;
+      const list = groups.get(rootId) ?? [];
+      list.push(item);
+      groups.set(rootId, list);
+    }
+    const latestPerGroup: Quotation[] = [];
+    for (const list of groups.values()) {
+      list.sort((a, b) => b.version - a.version || b.created_at.localeCompare(a.created_at));
+      latestPerGroup.push(list[0]);
+    }
+    return latestPerGroup.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }, [quotations]);
+
   const filteredQuotations = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return quotations;
-    return quotations.filter(
-      (item) =>
-        (item.quotation_number || "").toLowerCase().includes(q) ||
-        (item.client_business_name || "").toLowerCase().includes(q) ||
-        (item.contact_person || "").toLowerCase().includes(q) ||
-        (item.status || "").toLowerCase().includes(q)
-    );
-  }, [quotations, search]);
+    if (!q) return groupedQuotations;
+    return groupedQuotations.filter((latest) => {
+      const rootId = latest.parent_quotation_id || latest.id;
+      return quotations.some(
+        (item) =>
+          (item.id === rootId || item.parent_quotation_id === rootId) &&
+          ((item.quotation_number || "").toLowerCase().includes(q) ||
+            (item.client_business_name || "").toLowerCase().includes(q) ||
+            (item.contact_person || "").toLowerCase().includes(q) ||
+            (item.status || "").toLowerCase().includes(q))
+      );
+    });
+  }, [groupedQuotations, quotations, search]);
 
   const pg = usePaginatedList(filteredQuotations, 10);
   const [company, setCompany] = useState<CompanySettings | null>(null);
@@ -376,9 +396,23 @@ export default function QuotationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {pg.paginatedItems.map((q) => (
+                {pg.paginatedItems.map((q) => {
+                  const revCount = getRevisionChain(q).length;
+                  return (
                   <tr key={q.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
-                    <td className="p-3.5 font-mono text-xs font-semibold text-[#FA4548]">{q.quotation_number} <span className="text-[#A0A19D]">v{q.version}</span></td>
+                    <td className="p-3.5 font-mono text-xs font-semibold text-[#FA4548]">
+                      <span>{q.quotation_number}</span>{" "}
+                      <span className="text-[#A0A19D]">v{q.version}</span>
+                      {revCount > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryTarget(q)}
+                          className="ml-1.5 rounded-[8px] bg-[#EDEDEA] px-1.5 py-0.5 font-sans text-[10px] font-bold text-[#29291F] hover:bg-[#FA4548]/15 hover:text-[#FA4548] dark:bg-[#282c2a] dark:text-[#f1f3f2]"
+                        >
+                          {revCount} revs
+                        </button>
+                      )}
+                    </td>
                     <td className="p-3.5">
                       <p className="font-semibold text-[#29291F] dark:text-white">{q.client_business_name}</p>
                       <p className="text-xs text-[#777873]">{q.contact_person || q.client_mobile || "—"}</p>
@@ -414,7 +448,8 @@ export default function QuotationsPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
