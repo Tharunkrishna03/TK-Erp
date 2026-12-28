@@ -1,15 +1,32 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/utils";
 import type { ActivityLog } from "@/lib/types";
 import { Card, EmptyState, LoadingState, PageHeader } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function ActivityLogsPage() {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+
+  const filteredLogs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return logs;
+    return logs.filter(
+      (l) =>
+        (l.actor?.full_name || "").toLowerCase().includes(q) ||
+        (l.actor?.email || "").toLowerCase().includes(q) ||
+        (l.module || "").toLowerCase().includes(q) ||
+        (l.action || "").toLowerCase().includes(q) ||
+        (l.record_id || "").toLowerCase().includes(q)
+    );
+  }, [logs, search]);
+
+  const pg = usePaginatedList(filteredLogs, 15);
 
   const loadLogs = useCallback(async () => {
     setIsLoading(true);
@@ -33,10 +50,11 @@ export default function ActivityLogsPage() {
   return (
     <>
       <PageHeader title="Activity & Audit Logs" description="Immutable history of all critical ERP operations." />
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search user, module, action..." />
       {isLoading ? (
         <LoadingState label="Loading audit trail..." />
-      ) : logs.length === 0 ? (
-        <EmptyState icon={<ShieldCheck className="h-6 w-6" />} title="No audit logs yet" description="Actions across leads, quotations, projects, and settings are logged automatically." />
+      ) : filteredLogs.length === 0 ? (
+        <EmptyState icon={<ShieldCheck className="h-6 w-6" />} title="No audit logs found" description="Actions across leads, quotations, projects, and settings are logged automatically." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -51,7 +69,7 @@ export default function ActivityLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {logs.map((log) => (
+                {pg.paginatedItems.map((log) => (
                   <tr key={log.id}>
                     <td className="p-3.5 text-xs text-[#777873] whitespace-nowrap">{formatDateTime(log.created_at)}</td>
                     <td className="p-3.5 text-xs font-semibold">{log.actor?.full_name || log.actor?.email || "System"}</td>
@@ -63,6 +81,7 @@ export default function ActivityLogsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} pageSizeOptions={[15, 30, 50]} />
         </Card>
       )}
     </>

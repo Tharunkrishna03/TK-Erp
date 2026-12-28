@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Building2, Plus, Search } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Building2, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import type { Client } from "@/lib/types";
 import { Button, Card, EmptyState, Input, LoadingState, Modal, PageHeader, StatusBadge, Textarea } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function ClientsPage() {
   const { userId, can } = useAuth();
@@ -70,7 +71,18 @@ export default function ClientsPage() {
     }
   };
 
-  const filtered = clients.filter((c) => !search.trim() || `${c.business_name} ${c.client_code} ${c.contact_person ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = useMemo(
+    () =>
+      clients.filter(
+        (c) =>
+          !search.trim() ||
+          `${c.business_name} ${c.client_code} ${c.contact_person ?? ""} ${c.city ?? ""} ${c.mobile ?? ""}`
+            .toLowerCase()
+            .includes(search.toLowerCase())
+      ),
+    [clients, search]
+  );
+  const pg = usePaginatedList(filtered, 10);
 
   return (
     <>
@@ -79,16 +91,11 @@ export default function ClientsPage() {
         description="Approved customers converted from leads and quotations."
         actions={can("clients", "create") ? <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>Add Client</Button> : undefined}
       />
-      <Card>
-        <div className="relative max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A0A19D]" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search clients..." className="w-full rounded-xl border border-[#E3E5E4] py-2 pl-9 pr-3 text-sm dark:border-[#323734] dark:bg-[#161817]" />
-        </div>
-      </Card>
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search clients, code, contact, city..." />
       {isLoading ? (
         <LoadingState label="Loading clients..." />
       ) : filtered.length === 0 ? (
-        <EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients yet" description="Convert an accepted quotation to automatically create a client." />
+        <EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients found" description="Convert an accepted quotation to automatically create a client." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -103,7 +110,7 @@ export default function ClientsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {filtered.map((c) => (
+                {pg.paginatedItems.map((c) => (
                   <tr key={c.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5"><p className="font-semibold">{c.business_name}</p><p className="text-xs text-[#777873]">{c.client_code}</p></td>
                     <td className="p-3.5 text-xs"><p>{c.contact_person || "—"}</p><p className="text-[#A0A19D]">{c.mobile || c.email || ""}</p></td>
@@ -115,6 +122,7 @@ export default function ClientsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
       <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Add Client">

@@ -1,18 +1,33 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Flag } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import type { ProjectMilestone } from "@/lib/types";
 import { Card, EmptyState, LoadingState, PageHeader, StatusBadge } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function MilestonesPage() {
   const { can } = useAuth();
   const { showToast } = useToast();
   const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
+  const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+
+  const filteredMilestones = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return milestones;
+    return milestones.filter(
+      (m) =>
+        (m.title || "").toLowerCase().includes(q) ||
+        (m.project?.name || "").toLowerCase().includes(q) ||
+        (m.status || "").toLowerCase().includes(q)
+    );
+  }, [milestones, search]);
+
+  const pg = usePaginatedList(filteredMilestones, 15);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -49,10 +64,11 @@ export default function MilestonesPage() {
   return (
     <>
       <PageHeader title="Project Milestones" description="The 11 standard website development delivery stages across all active projects." />
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search milestone, project, status..." />
       {isLoading ? (
         <LoadingState label="Loading milestones..." />
-      ) : milestones.length === 0 ? (
-        <EmptyState icon={<Flag className="h-6 w-6" />} title="No milestones yet" description="Create a project to automatically seed all 11 standard delivery milestones." />
+      ) : filteredMilestones.length === 0 ? (
+        <EmptyState icon={<Flag className="h-6 w-6" />} title="No milestones found" description="Create a project to automatically seed all 11 standard delivery milestones." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -66,7 +82,7 @@ export default function MilestonesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {milestones.map((m) => (
+                {pg.paginatedItems.map((m) => (
                   <tr key={m.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5 text-xs font-mono text-[#A0A19D]">{m.sequence_order}</td>
                     <td className="p-3.5 font-semibold text-[#29291F] dark:text-white">{m.title}</td>
@@ -83,6 +99,7 @@ export default function MilestonesPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} pageSizeOptions={[15, 30, 50]} />
         </Card>
       )}
     </>

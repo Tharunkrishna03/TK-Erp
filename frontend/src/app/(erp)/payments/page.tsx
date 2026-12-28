@@ -9,12 +9,29 @@ import { PAYMENT_METHODS, PAYMENT_STAGES } from "@/lib/constants";
 import { formatCurrency, formatDate, todayIso } from "@/lib/utils";
 import type { Payment, Project } from "@/lib/types";
 import { Button, Card, EmptyState, Input, KPICard, LoadingState, Modal, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function PaymentsPage() {
   const { userId, can } = useAuth();
   const { showToast } = useToast();
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [search, setSearch] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
+
+  const filteredPayments = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return payments;
+    return payments.filter(
+      (p) =>
+        (p.invoice_number || "").toLowerCase().includes(q) ||
+        (p.client?.business_name || "").toLowerCase().includes(q) ||
+        (p.project?.name || "").toLowerCase().includes(q) ||
+        (p.payment_stage || "").toLowerCase().includes(q) ||
+        (p.status || "").toLowerCase().includes(q)
+    );
+  }, [payments, search]);
+
+  const pg = usePaginatedList(filteredPayments, 10);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [receipt, setReceipt] = useState<Payment | null>(null);
@@ -108,10 +125,11 @@ export default function PaymentsPage() {
         <KPICard title="Payment Entries" value={summary.count} icon={<CreditCard className="h-5 w-5" />} accent="blue" />
       </div>
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search invoice, client, project..." />
       {isLoading ? (
         <LoadingState label="Loading payments..." />
-      ) : payments.length === 0 ? (
-        <EmptyState icon={<CreditCard className="h-6 w-6" />} title="No payments recorded" description="Record your first client advance or milestone payment." />
+      ) : filteredPayments.length === 0 ? (
+        <EmptyState icon={<CreditCard className="h-6 w-6" />} title="No payments found" description="Record your first client advance or milestone payment." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -129,7 +147,7 @@ export default function PaymentsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {payments.map((p) => (
+                {pg.paginatedItems.map((p) => (
                   <tr key={p.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5 font-mono text-xs font-semibold text-[#FA4548]">{p.invoice_number}</td>
                     <td className="p-3.5"><p className="font-semibold">{p.client?.business_name}</p><p className="text-xs text-[#777873]">{p.project?.name}</p></td>
@@ -144,6 +162,7 @@ export default function PaymentsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
 

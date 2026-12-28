@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FolderKanban, Plus, LayoutGrid, List } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -9,12 +9,28 @@ import { LEAD_PRIORITIES, PROJECT_STATUSES, STANDARD_MILESTONES } from "@/lib/co
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { Client, Project, UserProfile } from "@/lib/types";
 import { Button, Card, EmptyState, Input, LoadingState, Modal, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function ProjectsPage() {
   const { userId, can } = useAuth();
   const { showToast } = useToast();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [search, setSearch] = useState("");
   const [clients, setClients] = useState<Pick<Client, "id" | "business_name">[]>([]);
+
+  const filteredProjects = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter(
+      (p) =>
+        (p.name || "").toLowerCase().includes(q) ||
+        (p.project_code || "").toLowerCase().includes(q) ||
+        (p.client?.business_name || "").toLowerCase().includes(q) ||
+        (p.status || "").toLowerCase().includes(q)
+    );
+  }, [projects, search]);
+
+  const pg = usePaginatedList(filteredProjects, 10);
   const [users, setUsers] = useState<Pick<UserProfile, "id" | "full_name">[]>([]);
   const [view, setView] = useState<"list" | "kanban">("list");
   const [isLoading, setIsLoading] = useState(true);
@@ -123,14 +139,15 @@ export default function ProjectsPage() {
         }
       />
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search project, code, client, status..." />
       {isLoading ? (
         <LoadingState label="Loading projects..." />
-      ) : projects.length === 0 ? (
-        <EmptyState icon={<FolderKanban className="h-6 w-6" />} title="No projects yet" description="Convert an accepted quotation or create a project manually." />
+      ) : filteredProjects.length === 0 ? (
+        <EmptyState icon={<FolderKanban className="h-6 w-6" />} title="No projects found" description="Convert an accepted quotation or create a project manually." />
       ) : view === "kanban" ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-4">
           {["Planning", "Design", "Development", "Testing", "Client Review", "Deployment", "Completed"].map((col) => {
-            const colProjects = projects.filter((p) => p.status === col);
+            const colProjects = filteredProjects.filter((p) => p.status === col);
             return (
               <div key={col} className="space-y-3 rounded-2xl border border-[#E3E5E4]/70 bg-[#EDEDEA]/60 p-3 dark:border-[#323734] dark:bg-[#1f2220]/70">
                 <div className="flex items-center justify-between px-1">
@@ -166,7 +183,7 @@ export default function ProjectsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {projects.map((p) => (
+                {pg.paginatedItems.map((p) => (
                   <tr key={p.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5"><p className="font-semibold">{p.name}</p><p className="text-xs text-[#777873]">{p.project_code} · PM: {p.manager?.full_name || "Unassigned"}</p></td>
                     <td className="p-3.5 text-xs">{p.client?.business_name || "—"}</td>
@@ -192,6 +209,7 @@ export default function ProjectsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
 

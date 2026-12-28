@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Users, UserPlus, Pencil, KeyRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -19,6 +19,7 @@ import {
   Select,
   StatusBadge,
 } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 const EMPLOYMENT_STATUSES = [
   { label: "Active", value: "active" },
@@ -33,7 +34,23 @@ export default function EmployeesPage() {
   const isAdmin = hasRole("super_admin") || hasRole("admin");
 
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [search, setSearch] = useState("");
   const [roles, setRoles] = useState<Role[]>([]);
+
+  const filteredEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter(
+      (e) =>
+        (e.full_name || "").toLowerCase().includes(q) ||
+        (e.email || "").toLowerCase().includes(q) ||
+        (e.employee_code || "").toLowerCase().includes(q) ||
+        (e.department || "").toLowerCase().includes(q) ||
+        (e.designation || "").toLowerCase().includes(q)
+    );
+  }, [employees, search]);
+
+  const pg = usePaginatedList(filteredEmployees, 10);
   const [isLoading, setIsLoading] = useState(true);
 
   // Invite modal state
@@ -225,12 +242,13 @@ export default function EmployeesPage() {
         }
       />
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search name, email, code, department..." />
       {isLoading ? (
         <LoadingState label="Loading employees..." />
-      ) : employees.length === 0 ? (
+      ) : filteredEmployees.length === 0 ? (
         <EmptyState
           icon={<Users className="h-6 w-6" />}
-          title="No employees yet"
+          title="No employees found"
           description="Invite your team members with role-based access."
         />
       ) : (
@@ -248,7 +266,7 @@ export default function EmployeesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {employees.map((emp) => (
+                {pg.paginatedItems.map((emp) => (
                   <tr key={emp.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5">
                       <p className="font-semibold text-[#29291F] dark:text-white">{emp.full_name}</p>
@@ -289,6 +307,7 @@ export default function EmployeesPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
 

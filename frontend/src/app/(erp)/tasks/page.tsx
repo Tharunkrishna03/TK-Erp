@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckSquare, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -9,12 +9,26 @@ import { LEAD_PRIORITIES, TASK_STATUSES } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import type { Project, ProjectTask, UserProfile } from "@/lib/types";
 import { Button, Card, EmptyState, Input, LoadingState, Modal, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
+import { SearchInput } from "@/components/ui/TableToolbar";
 
 export default function TasksPage() {
   const { userId, can } = useAuth();
   const { showToast } = useToast();
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
+  const [search, setSearch] = useState("");
   const [projects, setProjects] = useState<Pick<Project, "id" | "name">[]>([]);
+
+  const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return tasks;
+    return tasks.filter(
+      (t) =>
+        (t.title || "").toLowerCase().includes(q) ||
+        (t.project?.name || "").toLowerCase().includes(q) ||
+        (t.assignee?.full_name || "").toLowerCase().includes(q) ||
+        (t.status || "").toLowerCase().includes(q)
+    );
+  }, [tasks, search]);
   const [users, setUsers] = useState<Pick<UserProfile, "id" | "full_name">[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
@@ -98,14 +112,15 @@ export default function TasksPage() {
         actions={can("tasks", "create") ? <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>Add Task</Button> : undefined}
       />
 
+      <SearchInput value={search} onChange={setSearch} placeholder="Search task, project, assignee..." />
       {isLoading ? (
         <LoadingState label="Loading tasks..." />
-      ) : tasks.length === 0 ? (
-        <EmptyState icon={<CheckSquare className="h-6 w-6" />} title="No tasks yet" description="Assign development and design tasks to your team." />
+      ) : filteredTasks.length === 0 ? (
+        <EmptyState icon={<CheckSquare className="h-6 w-6" />} title="No tasks found" description="Assign development and design tasks to your team." />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
           {TASK_STATUSES.map((col) => {
-            const colTasks = tasks.filter((t) => t.status === col);
+            const colTasks = filteredTasks.filter((t) => t.status === col);
             return (
               <div key={col} className="space-y-3 rounded-2xl border border-[#E3E5E4]/70 bg-[#EDEDEA]/60 p-3 dark:border-[#323734] dark:bg-[#1f2220]/70">
                 <div className="flex items-center justify-between px-1">

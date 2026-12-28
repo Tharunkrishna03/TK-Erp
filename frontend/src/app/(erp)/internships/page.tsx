@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, GraduationCap, Plus, Printer, Star, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -20,6 +20,7 @@ import {
   StatusBadge,
   Textarea,
 } from "@/components/ui";
+import { SearchInput } from "@/components/ui/TableToolbar";
 
 type TabId = "programs" | "applications" | "interns" | "evaluations" | "certificates";
 
@@ -103,6 +104,7 @@ export default function InternshipsPage() {
   const isMentor = hasRole("mentor");
 
   const [tab, setTab] = useState<TabId>("programs");
+  const [search, setSearch] = useState("");
   const [programs, setPrograms] = useState<ProgramRow[]>([]);
   const [apps, setApps] = useState<AppRow[]>([]);
   const [interns, setInterns] = useState<InternRow[]>([]);
@@ -381,6 +383,36 @@ export default function InternshipsPage() {
     }
   };
 
+  const filteredPrograms = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return programs;
+    return programs.filter((p) => `${p.title} ${p.program_code} ${p.domain ?? ""} ${p.department ?? ""}`.toLowerCase().includes(q));
+  }, [programs, search]);
+
+  const filteredApps = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return apps;
+    return apps.filter((a) => `${a.candidate_name} ${a.email} ${a.college ?? ""} ${a.status}`.toLowerCase().includes(q));
+  }, [apps, search]);
+
+  const filteredInterns = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return interns;
+    return interns.filter((it) => `${it.intern_code} ${it.profile?.full_name ?? ""} ${it.program?.title ?? ""} ${it.status}`.toLowerCase().includes(q));
+  }, [interns, search]);
+
+  const filteredEvals = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return evals;
+    return evals.filter((ev) => `${ev.intern?.profile?.full_name ?? ""} ${ev.intern?.intern_code ?? ""} ${ev.feedback ?? ""}`.toLowerCase().includes(q));
+  }, [evals, search]);
+
+  const filteredCerts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return certs;
+    return certs.filter((c) => `${c.intern_name} ${c.certificate_number} ${c.program_title}`.toLowerCase().includes(q));
+  }, [certs, search]);
+
   return (
     <>
       <PageHeader
@@ -427,14 +459,16 @@ export default function InternshipsPage() {
         ))}
       </div>
 
+      <SearchInput value={search} onChange={setSearch} placeholder="Search programs, candidates, interns, certificates..." />
+
       {isLoading ? (
         <LoadingState label="Loading internships..." />
       ) : tab === "programs" ? (
-        programs.length === 0 ? (
-          <EmptyState icon={<GraduationCap className="h-6 w-6" />} title="No internship programs yet" description="Create your first internship track." />
+        filteredPrograms.length === 0 ? (
+          <EmptyState icon={<GraduationCap className="h-6 w-6" />} title="No internship programs found" description="Create your first internship track." />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {programs.map((p) => (
+            {filteredPrograms.map((p) => (
               <Card key={p.id} className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -449,8 +483,8 @@ export default function InternshipsPage() {
           </div>
         )
       ) : tab === "applications" ? (
-        apps.length === 0 ? (
-          <EmptyState icon={<Users className="h-6 w-6" />} title="No applications yet" description="Candidate applications will appear here." />
+        filteredApps.length === 0 ? (
+          <EmptyState icon={<Users className="h-6 w-6" />} title="No applications found" description="Candidate applications will appear here." />
         ) : (
           <Card className="overflow-hidden p-0">
             <div className="overflow-x-auto">
@@ -465,7 +499,7 @@ export default function InternshipsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E3E5E4]">
-                  {apps.map((a) => (
+                  {filteredApps.map((a) => (
                     <tr key={a.id}>
                       <td className="p-3.5"><p className="font-semibold">{a.candidate_name}</p><p className="text-xs text-[#777873]">{a.email}</p></td>
                       <td className="p-3.5 text-xs">{a.program?.title || "—"}</td>
@@ -490,11 +524,11 @@ export default function InternshipsPage() {
           </Card>
         )
       ) : tab === "interns" ? (
-        interns.length === 0 ? (
-          <EmptyState icon={<Users className="h-6 w-6" />} title="No active interns yet" description="Onboarded interns linked to TK Employee appear here." />
+        filteredInterns.length === 0 ? (
+          <EmptyState icon={<Users className="h-6 w-6" />} title="No interns found" description="Onboarded interns linked to TK Employee appear here." />
         ) : (
           <Card className="divide-y divide-[#E3E5E4] p-0">
-            {interns.map((it) => (
+            {filteredInterns.map((it) => (
               <div key={it.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
@@ -516,11 +550,11 @@ export default function InternshipsPage() {
           </Card>
         )
       ) : tab === "evaluations" ? (
-        evals.length === 0 ? (
-          <EmptyState icon={<Star className="h-6 w-6" />} title="No evaluations submitted" description="Mentors can evaluate interns from the Interns tab." />
+        filteredEvals.length === 0 ? (
+          <EmptyState icon={<Star className="h-6 w-6" />} title="No evaluations found" description="Mentors can evaluate interns from the Interns tab." />
         ) : (
           <Card className="divide-y divide-[#E3E5E4] p-0">
-            {evals.map((ev) => (
+            {filteredEvals.map((ev) => (
               <div key={ev.id} className="flex items-center justify-between gap-3 p-4">
                 <div>
                   <p className="font-bold text-sm">{ev.intern?.profile?.full_name || ev.intern?.intern_code}</p>
@@ -531,11 +565,11 @@ export default function InternshipsPage() {
             ))}
           </Card>
         )
-      ) : certs.length === 0 ? (
-        <EmptyState icon={<Award className="h-6 w-6" />} title="No certificates issued" description="Issue a completion certificate from the Interns tab." />
+      ) : filteredCerts.length === 0 ? (
+        <EmptyState icon={<Award className="h-6 w-6" />} title="No certificates found" description="Issue a completion certificate from the Interns tab." />
       ) : (
         <Card className="divide-y divide-[#E3E5E4] p-0">
-          {certs.map((c) => (
+          {filteredCerts.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="font-bold text-sm">{c.intern_name}</p>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Calendar, FileText, MapPin, Video } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -22,13 +22,29 @@ import {
   StatusBadge,
   Textarea,
 } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function MeetingsPage() {
   const { userId, can } = useAuth();
   const { showToast } = useToast();
 
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [search, setSearch] = useState("");
   const [leads, setLeads] = useState<Pick<Lead, "id" | "business_name" | "contact_person">[]>([]);
+
+  const filteredMeetings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return meetings;
+    return meetings.filter(
+      (m) =>
+        (m.title || "").toLowerCase().includes(q) ||
+        (m.business_name || "").toLowerCase().includes(q) ||
+        (m.contact_person || "").toLowerCase().includes(q) ||
+        (m.status || "").toLowerCase().includes(q)
+    );
+  }, [meetings, search]);
+
+  const pg = usePaginatedList(filteredMeetings, 9);
   const [users, setUsers] = useState<Pick<UserProfile, "id" | "full_name">[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -197,13 +213,15 @@ export default function MeetingsPage() {
         }
       />
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search meeting, business, status..." />
       {isLoading ? (
         <LoadingState label="Loading meetings..." />
-      ) : meetings.length === 0 ? (
-        <EmptyState icon={<Calendar className="h-6 w-6" />} title="No meetings scheduled" description="Book a discovery call or in-person visit with an interested lead." />
+      ) : filteredMeetings.length === 0 ? (
+        <EmptyState icon={<Calendar className="h-6 w-6" />} title="No meetings found" description="Book a discovery call or in-person visit with an interested lead." />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {meetings.map((m) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {pg.paginatedItems.map((m) => (
             <Card key={m.id} className="erp-card-hover flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -230,6 +248,10 @@ export default function MeetingsPage() {
               </div>
             </Card>
           ))}
+          </div>
+          <Card className="overflow-hidden p-0">
+            <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} pageSizeOptions={[9, 18, 36]} />
+          </Card>
         </div>
       )}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Clock, LogIn, LogOut, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -8,12 +8,28 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { exportToCsv, formatDate, formatDateTime, todayIso } from "@/lib/utils";
 import type { AttendanceRecord } from "@/lib/types";
 import { Button, Card, EmptyState, LoadingState, PageHeader, StatusBadge } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 export default function AttendancePage() {
   const { userId, can } = useAuth();
   const { showToast } = useToast();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [search, setSearch] = useState("");
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
+
+  const filteredRecords = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter(
+      (r) =>
+        (r.profile?.full_name || "").toLowerCase().includes(q) ||
+        (r.profile?.email || "").toLowerCase().includes(q) ||
+        (r.attendance_date || "").toLowerCase().includes(q) ||
+        (r.status || "").toLowerCase().includes(q)
+    );
+  }, [records, search]);
+
+  const pg = usePaginatedList(filteredRecords, 15);
   const [isLoading, setIsLoading] = useState(true);
   const [isActing, setIsActing] = useState(false);
 
@@ -110,10 +126,11 @@ export default function AttendancePage() {
         </Card>
       )}
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search employee, date, status..." />
       {isLoading ? (
         <LoadingState label="Loading attendance..." />
-      ) : records.length === 0 ? (
-        <EmptyState icon={<Clock className="h-6 w-6" />} title="No attendance records yet" description="Click Check In to record today's attendance." />
+      ) : filteredRecords.length === 0 ? (
+        <EmptyState icon={<Clock className="h-6 w-6" />} title="No attendance records found" description="Click Check In to record today's attendance." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -129,7 +146,7 @@ export default function AttendancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {records.map((r) => (
+                {pg.paginatedItems.map((r) => (
                   <tr key={r.id}>
                     <td className="p-3.5 text-xs font-semibold">{formatDate(r.attendance_date)}</td>
                     <td className="p-3.5 text-xs">{r.profile?.full_name || r.profile?.email || "—"}</td>
@@ -142,6 +159,7 @@ export default function AttendancePage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} pageSizeOptions={[15, 30, 50]} />
         </Card>
       )}
     </>

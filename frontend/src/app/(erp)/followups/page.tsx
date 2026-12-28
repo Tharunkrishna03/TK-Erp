@@ -23,6 +23,7 @@ import {
   StatusBadge,
   Textarea,
 } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 type Tab = "all" | "today" | "overdue" | "upcoming" | "completed";
 
@@ -35,6 +36,7 @@ export default function FollowupsPage() {
   const [users, setUsers] = useState<Pick<UserProfile, "id" | "full_name">[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("all");
+  const [search, setSearch] = useState("");
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [leadId, setLeadId] = useState("");
@@ -100,12 +102,23 @@ export default function FollowupsPage() {
   }), [followups, today]);
 
   const filtered = useMemo(() => {
-    if (activeTab === "today") return followups.filter((f) => f.status === "Pending" && f.followup_date === today);
-    if (activeTab === "overdue") return followups.filter((f) => f.status === "Pending" && f.followup_date < today);
-    if (activeTab === "upcoming") return followups.filter((f) => f.status === "Pending" && f.followup_date > today);
-    if (activeTab === "completed") return followups.filter((f) => f.status === "Completed");
-    return followups;
-  }, [followups, activeTab, today]);
+    let base = followups;
+    if (activeTab === "today") base = followups.filter((f) => f.status === "Pending" && f.followup_date === today);
+    else if (activeTab === "overdue") base = followups.filter((f) => f.status === "Pending" && f.followup_date < today);
+    else if (activeTab === "upcoming") base = followups.filter((f) => f.status === "Pending" && f.followup_date > today);
+    else if (activeTab === "completed") base = followups.filter((f) => f.status === "Completed");
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (f) =>
+        (f.lead?.business_name || "").toLowerCase().includes(q) ||
+        (f.contact_method || "").toLowerCase().includes(q) ||
+        (f.purpose || "").toLowerCase().includes(q) ||
+        (f.assignee?.full_name || "").toLowerCase().includes(q)
+    );
+  }, [followups, activeTab, today, search]);
+
+  const pg = usePaginatedList(filtered, 10);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,40 +245,44 @@ export default function FollowupsPage() {
         ))}
       </div>
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search business, method, purpose, assignee..." />
       {isLoading ? (
         <LoadingState label="Loading follow-ups..." />
       ) : filtered.length === 0 ? (
         <EmptyState icon={<PhoneCall className="h-6 w-6" />} title="No follow-ups here" description="Schedule a follow-up to stay on top of your leads." />
       ) : (
-        <Card className="divide-y divide-[#E3E5E4] p-0 dark:divide-[#323734]">
-          {filtered.map((fu) => {
-            const isOverdue = fu.status === "Pending" && fu.followup_date < today;
-            return (
-              <div key={fu.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-bold text-[#29291F] dark:text-white">{fu.lead?.business_name || "Lead"}</p>
-                    <StatusBadge status={isOverdue ? "Overdue" : fu.status} />
-                    <span className="text-xs text-[#777873]">{fu.contact_method}</span>
+        <Card className="overflow-hidden p-0">
+          <div className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
+            {pg.paginatedItems.map((fu) => {
+              const isOverdue = fu.status === "Pending" && fu.followup_date < today;
+              return (
+                <div key={fu.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-[#29291F] dark:text-white">{fu.lead?.business_name || "Lead"}</p>
+                      <StatusBadge status={isOverdue ? "Overdue" : fu.status} />
+                      <span className="text-xs text-[#777873]">{fu.contact_method}</span>
+                    </div>
+                    <p className="text-xs text-[#777873]">
+                      {formatDate(fu.followup_date)}{fu.followup_time ? ` at ${fu.followup_time.slice(0, 5)}` : ""}
+                      {fu.assignee?.full_name ? ` · Assigned: ${fu.assignee.full_name}` : ""}
+                    </p>
+                    {fu.purpose && <p className="text-xs text-[#29291F] dark:text-slate-300">Purpose: {fu.purpose}</p>}
+                    {fu.outcome && <p className="text-xs font-medium text-[#399B72] dark:text-emerald-400">Result: {fu.outcome}</p>}
                   </div>
-                  <p className="text-xs text-[#777873]">
-                    {formatDate(fu.followup_date)}{fu.followup_time ? ` at ${fu.followup_time.slice(0, 5)}` : ""}
-                    {fu.assignee?.full_name ? ` · Assigned: ${fu.assignee.full_name}` : ""}
-                  </p>
-                  {fu.purpose && <p className="text-xs text-[#29291F] dark:text-slate-300">Purpose: {fu.purpose}</p>}
-                  {fu.outcome && <p className="text-xs font-medium text-[#399B72] dark:text-emerald-400">Result: {fu.outcome}</p>}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Link href={`/meetings?lead=${fu.lead_id}`}>
+                      <Button size="xs" variant="outline" leftIcon={<Calendar className="h-3.5 w-3.5" />}>Schedule Meeting</Button>
+                    </Link>
+                    {fu.status === "Pending" && can("followups", "edit") && (
+                      <Button size="xs" onClick={() => setCompleteTarget(fu)}>Complete</Button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Link href={`/meetings?lead=${fu.lead_id}`}>
-                    <Button size="xs" variant="outline" leftIcon={<Calendar className="h-3.5 w-3.5" />}>Schedule Meeting</Button>
-                  </Link>
-                  {fu.status === "Pending" && can("followups", "edit") && (
-                    <Button size="xs" onClick={() => setCompleteTarget(fu)}>Complete</Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
 

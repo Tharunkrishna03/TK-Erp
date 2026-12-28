@@ -21,6 +21,7 @@ import {
   StatusBadge,
   Textarea,
 } from "@/components/ui";
+import { PaginationBar, SearchInput, usePaginatedList } from "@/components/ui/TableToolbar";
 
 const EMPTY_ITEM = (): QuotationItem => ({
   service_category: "Business Website",
@@ -37,7 +38,22 @@ export default function QuotationsPage() {
   const { showToast } = useToast();
 
   const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [search, setSearch] = useState("");
   const [leads, setLeads] = useState<Pick<Lead, "id" | "business_name" | "contact_person" | "email" | "mobile" | "location">[]>([]);
+
+  const filteredQuotations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return quotations;
+    return quotations.filter(
+      (item) =>
+        (item.quotation_number || "").toLowerCase().includes(q) ||
+        (item.client_business_name || "").toLowerCase().includes(q) ||
+        (item.contact_person || "").toLowerCase().includes(q) ||
+        (item.status || "").toLowerCase().includes(q)
+    );
+  }, [quotations, search]);
+
+  const pg = usePaginatedList(filteredQuotations, 10);
   const [company, setCompany] = useState<CompanySettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -340,10 +356,11 @@ export default function QuotationsPage() {
         }
       />
 
+      <SearchInput value={search} onChange={(v) => { setSearch(v); pg.setPage(1); }} placeholder="Search quotation #, client, status..." />
       {isLoading ? (
         <LoadingState label="Loading quotations..." />
-      ) : quotations.length === 0 ? (
-        <EmptyState icon={<FileText className="h-6 w-6" />} title="No quotations yet" description="Create your first professional website proposal." />
+      ) : filteredQuotations.length === 0 ? (
+        <EmptyState icon={<FileText className="h-6 w-6" />} title="No quotations found" description="Create your first professional website proposal." />
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -359,7 +376,7 @@ export default function QuotationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {quotations.map((q) => (
+                {pg.paginatedItems.map((q) => (
                   <tr key={q.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5 font-mono text-xs font-semibold text-[#FA4548]">{q.quotation_number} <span className="text-[#A0A19D]">v{q.version}</span></td>
                     <td className="p-3.5">
@@ -401,6 +418,7 @@ export default function QuotationsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar page={pg.page} pageSize={pg.pageSize} totalItems={pg.totalItems} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} />
         </Card>
       )}
 

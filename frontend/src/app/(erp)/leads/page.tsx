@@ -29,6 +29,7 @@ import {
 import { exportToCsv, formatDateTime } from "@/lib/utils";
 import { ALL_INDIA_STATES, getCitiesForState } from "@/lib/india-locations";
 import type { Lead, LeadActivity, UserProfile } from "@/lib/types";
+import { PaginationBar, usePaginatedList } from "@/components/ui/TableToolbar";
 import {
   Button,
   Card,
@@ -162,6 +163,8 @@ export default function LeadsPage() {
       return true;
     });
   }, [leads, search, filterCity, filterCategory, filterSource, filterStatus, filterWebsite]);
+
+  const pg = usePaginatedList(filteredLeads, 15);
 
   const cities = useMemo(() => Array.from(new Set(leads.map((l) => l.city).filter(Boolean) as string[])), [leads]);
 
@@ -423,7 +426,7 @@ export default function LeadsPage() {
             <input
               type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); pg.setPage(1); }}
               placeholder="Search business name, code, phone..."
               className="w-full rounded-xl border border-[#E3E5E4] bg-white py-2 pl-9 pr-3 text-sm focus:border-[#FA4548] focus:outline-none dark:border-[#323734] dark:bg-[#161817]"
             />
@@ -459,7 +462,7 @@ export default function LeadsPage() {
         <>
           {/* Mobile Lead Cards View (320px - 767px) */}
           <div className="space-y-3 md:hidden">
-            {filteredLeads.map((lead) => (
+            {pg.paginatedItems.map((lead) => (
               <Card key={lead.id} className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -504,7 +507,7 @@ export default function LeadsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E4] dark:divide-[#323734]">
-                {filteredLeads.map((lead) => (
+                {pg.paginatedItems.map((lead) => (
                   <tr key={lead.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5">
                       <input
@@ -545,6 +548,17 @@ export default function LeadsPage() {
             </table>
           </div>
         </Card>
+          <Card className="overflow-hidden p-0">
+            <PaginationBar
+              page={pg.page}
+              pageSize={pg.pageSize}
+              totalItems={pg.totalItems}
+              onPageChange={pg.setPage}
+              onPageSizeChange={pg.setPageSize}
+              pageSizeOptions={[15, 30, 50, 100]}
+              className="border-t-0"
+            />
+          </Card>
         </>
       )}
 
