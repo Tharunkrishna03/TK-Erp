@@ -12,7 +12,17 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     ""
   ).trim();
+  const pathname = request.nextUrl.pathname;
+  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isApi = pathname.startsWith("/api/");
+
+  // Fail closed: if Supabase config is missing, never serve protected pages.
   if (!url || !key) {
+    if (!isPublic && !isApi) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      return NextResponse.redirect(loginUrl);
+    }
     return supabaseResponse;
   }
 
@@ -35,10 +45,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
-  const isApi = pathname.startsWith("/api/");
-
   if (!user && !isPublic && !isApi) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -51,6 +57,12 @@ export async function middleware(request: NextRequest) {
     dashUrl.pathname = "/dashboard";
     dashUrl.search = "";
     return NextResponse.redirect(dashUrl);
+  }
+
+  // Prevent browsers from caching protected ERP pages after logout (Back button).
+  if (!isPublic && !isApi) {
+    supabaseResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    supabaseResponse.headers.set("Pragma", "no-cache");
   }
 
   return supabaseResponse;
