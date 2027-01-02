@@ -185,3 +185,14 @@ def public_internship_apply(request):
         {"ok": True, "id": app_id, "message": "Application submitted successfully!"},
         status=status.HTTP_201_CREATED,
     )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def public_website_content(_request):
+    """Returns live CMS content edited in TK ERP Admin for the corporate website."""
+    with connection.cursor() as cur:
+        cur.execute("SELECT section_key, content FROM public.website_content")
+        data = {key: content for key, content in cur.fetchall()}
+    return Response(data)
+

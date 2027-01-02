@@ -252,6 +252,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Notifications", href: "/notifications", module: "notifications", icon: "Bell" },
       { label: "Activity Logs", href: "/activity-logs", module: "activity_logs", icon: "ShieldCheck" },
       { label: "Role Management", href: "/roles", module: "roles", icon: "KeyRound" },
+      { label: "Website CMS", href: "/website", module: "settings", icon: "Globe" },
       { label: "Settings", href: "/settings", module: "settings", icon: "Settings" },
     ],
   },

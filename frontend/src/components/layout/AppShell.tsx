@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   KeyRound,
   Settings,
+  Globe,
   LogOut,
   Menu,
   X,
@@ -63,6 +64,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
   ShieldCheck: <ShieldCheck className="h-[18px] w-[18px]" />,
   KeyRound: <KeyRound className="h-[18px] w-[18px]" />,
   Settings: <Settings className="h-[18px] w-[18px]" />,
+  Globe: <Globe className="h-[18px] w-[18px]" />,
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {

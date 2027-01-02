@@ -39,7 +39,8 @@ urlpatterns = [
     path("company-holidays/", mobile_views.mobile_company_holidays, name="mobile-company-holidays"),
     path("notifications/<uuid:pk>/read/", mobile_views.mobile_notification_read, name="mobile-notification-read"),
     path("devices/register/", mobile_views.mobile_register_device, name="mobile-register-device"),
-    # Public Corporate Website Intake Endpoints (rate-limited, write-only forms)
+    # Public Corporate Website Intake & CMS Endpoints
+    path("public/website-content/", public_views.public_website_content, name="public-website-content"),
     path("public/internship-programs/", public_views.public_internship_programs, name="public-internship-programs"),
     path("public/leads/", public_views.public_lead_submit, name="public-lead-submit"),
     path("public/internship-apply/", public_views.public_internship_apply, name="public-internship-apply"),
