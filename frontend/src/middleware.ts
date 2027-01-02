@@ -12,6 +12,7 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     ""
   ).trim();
+
   const pathname = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const isApi = pathname.startsWith("/api/");
@@ -34,9 +35,13 @@ export async function middleware(request: NextRequest) {
       setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
+        cookiesToSet.forEach(({ name, value, options }) => {
+          // Strip maxAge/expires so cookies clear when the browser closes (session-only)
+          const sessionOptions = { ...(options ?? {}) };
+          delete sessionOptions.maxAge;
+          delete sessionOptions.expires;
+          supabaseResponse.cookies.set(name, value, sessionOptions);
+        });
       },
     },
   });
@@ -50,13 +55,6 @@ export async function middleware(request: NextRequest) {
     loginUrl.pathname = "/login";
     if (pathname !== "/") loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
-  }
-
-  if (user && (pathname === "/" || pathname === "/login")) {
-    const dashUrl = request.nextUrl.clone();
-    dashUrl.pathname = "/dashboard";
-    dashUrl.search = "";
-    return NextResponse.redirect(dashUrl);
   }
 
   // Prevent browsers from caching protected ERP pages after logout (Back button).
