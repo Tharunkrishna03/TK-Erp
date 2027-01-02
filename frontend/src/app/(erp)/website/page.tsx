@@ -1,13 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Globe, Save, RefreshCw } from "lucide-react";
+import { Globe, Save, RefreshCw, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button, Card, Input, LoadingState, PageHeader, Textarea } from "@/components/ui";
 
-type SectionKey = "announcement" | "hero" | "contact" | "about";
+type SectionKey = "announcement" | "hero" | "contact" | "about" | "projects";
+
+interface WebsiteProjectItem {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  image_url: string;
+  live_url: string;
+  tech_stack: string;
+}
 
 interface AnnouncementContent {
   enabled: boolean;
@@ -66,6 +76,32 @@ export default function WebsiteCmsPage() {
   const [hero, setHero] = useState<HeroContent>(DEFAULT_HERO);
   const [contact, setContact] = useState<ContactContent>(DEFAULT_CONTACT);
   const [about, setAbout] = useState<AboutContent>(DEFAULT_ABOUT);
+  const [cmsProjects, setCmsProjects] = useState<WebsiteProjectItem[]>([]);
+
+  const addCmsProject = () => {
+    setCmsProjects((prev) => [
+      ...prev,
+      {
+        id: `proj-${Date.now()}`,
+        title: "",
+        category: "Web Development",
+        description: "",
+        image_url: "",
+        live_url: "",
+        tech_stack: "",
+      },
+    ]);
+  };
+
+  const updateCmsProject = (id: string, field: keyof WebsiteProjectItem, value: string) => {
+    setCmsProjects((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, [field]: value } : p))
+    );
+  };
+
+  const removeCmsProject = (id: string) => {
+    setCmsProjects((prev) => prev.filter((p) => p.id !== id));
+  };
 
   const loadContent = useCallback(async () => {
     setIsLoading(true);
@@ -79,6 +115,10 @@ export default function WebsiteCmsPage() {
         if (row.section_key === "hero") setHero({ ...DEFAULT_HERO, ...(c as Partial<HeroContent>) });
         if (row.section_key === "contact") setContact({ ...DEFAULT_CONTACT, ...(c as Partial<ContactContent>) });
         if (row.section_key === "about") setAbout({ ...DEFAULT_ABOUT, ...(c as Partial<AboutContent>) });
+        if (row.section_key === "projects") {
+          const items = (c as { items?: WebsiteProjectItem[] }).items;
+          if (Array.isArray(items)) setCmsProjects(items);
+        }
       }
     } catch (err) {
       showToast("Failed to load website content", err instanceof Error ? err.message : "Error", "error");
@@ -129,6 +169,7 @@ export default function WebsiteCmsPage() {
           { id: "hero", label: "Hero Section" },
           { id: "contact", label: "Contact & Address" },
           { id: "about", label: "About Section" },
+          { id: "projects", label: `Projects (${cmsProjects.length})` },
         ] as { id: SectionKey; label: string }[]).map((t) => (
           <button
             key={t.id}
@@ -223,6 +264,101 @@ export default function WebsiteCmsPage() {
               <div className="flex justify-end">
                 <Button type="submit" size="sm" isLoading={isSaving} leftIcon={<Save className="h-4 w-4" />}>
                   Save About
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {tab === "projects" && (
+            <form
+              onSubmit={(e) =>
+                saveSection(e, "projects", {
+                  items: cmsProjects.filter((p) => p.title.trim().length > 0),
+                })
+              }
+              className="space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-[#777873]">
+                  Add or edit projects shown on your corporate website&apos;s <strong>/projects</strong> page.
+                </p>
+                <Button size="xs" variant="outline" onClick={addCmsProject} leftIcon={<Plus className="h-3.5 w-3.5" />}>
+                  Add Project
+                </Button>
+              </div>
+
+              {cmsProjects.length === 0 ? (
+                <div className="rounded-[14px] border border-dashed border-[#E3E5E4] p-6 text-center text-xs text-[#777873]">
+                  No CMS projects added yet. Click <strong>Add Project</strong> to publish one live.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {cmsProjects.map((proj, idx) => (
+                    <div
+                      key={proj.id}
+                      className="space-y-3 rounded-[16px] border border-[#E3E5E4] bg-[#EDEDEA]/30 p-4 dark:border-[#323734] dark:bg-[#161817]/50"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#29291F] dark:text-white">
+                          Project #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeCmsProject(proj.id)}
+                          aria-label="Remove project"
+                          className="rounded-lg p-1.5 text-[#E45A5A] hover:bg-[#E45A5A]/10"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Input
+                          label="Project Title"
+                          required
+                          value={proj.title}
+                          onChange={(e) => updateCmsProject(proj.id, "title", e.target.value)}
+                          placeholder="e.g. Retail POS & ERP Suite"
+                        />
+                        <Input
+                          label="Category"
+                          value={proj.category}
+                          onChange={(e) => updateCmsProject(proj.id, "category", e.target.value)}
+                          placeholder="e.g. Web Development"
+                        />
+                        <Input
+                          label="Image URL"
+                          value={proj.image_url}
+                          onChange={(e) => updateCmsProject(proj.id, "image_url", e.target.value)}
+                          placeholder="https://... or /project.jpg"
+                        />
+                        <Input
+                          label="Live URL (optional)"
+                          value={proj.live_url}
+                          onChange={(e) => updateCmsProject(proj.id, "live_url", e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+                      <Input
+                        label="Tech Stack"
+                        value={proj.tech_stack}
+                        onChange={(e) => updateCmsProject(proj.id, "tech_stack", e.target.value)}
+                        placeholder="React, Django, Supabase"
+                      />
+                      <Textarea
+                        label="Description"
+                        rows={2}
+                        value={proj.description}
+                        onChange={(e) => updateCmsProject(proj.id, "description", e.target.value)}
+                        placeholder="Short overview shown on the Projects page..."
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" isLoading={isSaving} leftIcon={<Save className="h-4 w-4" />}>
+                  Save Projects
                 </Button>
               </div>
             </form>
