@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Users, UserPlus, Pencil, KeyRound } from "lucide-react";
+import { Users, UserPlus, Pencil, KeyRound, LayoutGrid, List, Mail, Phone } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -28,12 +28,17 @@ const EMPLOYMENT_STATUSES = [
   { label: "Terminated", value: "terminated" },
 ];
 
+type EmployeeWithAvatar = Employee & {
+  profile?: { avatar_url?: string | null } | null;
+};
+
 export default function EmployeesPage() {
   const { can, hasRole } = useAuth();
   const { showToast } = useToast();
   const isAdmin = hasRole("super_admin") || hasRole("admin");
 
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employees, setEmployees] = useState<EmployeeWithAvatar[]>([]);
+  const [view, setView] = useState<"directory" | "list">("directory");
   const [search, setSearch] = useState("");
   const [roles, setRoles] = useState<Role[]>([]);
 
@@ -83,11 +88,14 @@ export default function EmployeesPage() {
     try {
       const supabase = createClient();
       const [eRes, rRes] = await Promise.all([
-        supabase.from("employees").select("*").order("created_at", { ascending: false }),
+        supabase
+          .from("employees")
+          .select("*, profile:profiles!employees_profile_id_fkey(avatar_url)")
+          .order("created_at", { ascending: false }),
         supabase.from("roles").select("*").order("name"),
       ]);
       if (eRes.error) throw eRes.error;
-      setEmployees((eRes.data ?? []) as Employee[]);
+      setEmployees((eRes.data ?? []) as unknown as EmployeeWithAvatar[]);
       setRoles((rRes.data ?? []) as Role[]);
     } catch (err) {
       showToast("Failed to load employees", err instanceof Error ? err.message : "Error", "error");
@@ -234,11 +242,39 @@ export default function EmployeesPage() {
       <PageHeader
         title="Employee Management"
         actions={
-          can("employees", "create") ? (
-            <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<UserPlus className="h-4 w-4" />}>
-              Invite Employee
-            </Button>
-          ) : undefined
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-[12px] border border-[#E3E5E4] bg-white p-0.5 dark:border-[#323734] dark:bg-[#161817]">
+              <button
+                type="button"
+                onClick={() => setView("directory")}
+                title="Directory view"
+                aria-label="Directory view"
+                className={`inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${
+                  view === "directory" ? "bg-[#FA4548] text-white" : "text-[#777873] hover:text-[#29291F]"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Directory</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                title="Table view"
+                aria-label="Table view"
+                className={`inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${
+                  view === "list" ? "bg-[#FA4548] text-white" : "text-[#777873] hover:text-[#29291F]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">List</span>
+              </button>
+            </div>
+            {can("employees", "create") && (
+              <Button size="sm" onClick={() => setIsOpen(true)} leftIcon={<UserPlus className="h-4 w-4" />}>
+                Invite Employee
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -251,6 +287,100 @@ export default function EmployeesPage() {
           title="No employees found"
           description="Invite your team members with role-based access."
         />
+      ) : view === "directory" ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {pg.paginatedItems.map((emp) => {
+              const avatarUrl = emp.profile?.avatar_url;
+              const initials = (emp.full_name || emp.email || "TK").slice(0, 2).toUpperCase();
+              return (
+                <Card key={emp.id} className="erp-card-hover flex flex-col gap-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={emp.full_name}
+                          className="h-12 w-12 shrink-0 rounded-[14px] border border-[#E3E5E4] object-cover dark:border-[#323734]"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[#29291F] text-sm font-extrabold text-white dark:bg-[#FA4548]">
+                          {initials}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#29291F] dark:text-white">
+                          {emp.full_name}
+                        </p>
+                        <p className="truncate text-[11px] font-mono text-[#777873]">
+                          {emp.employee_code}
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status={emp.employment_status} />
+                  </div>
+
+                  <div className="space-y-1 text-xs text-[#777873]">
+                    <p className="font-semibold text-[#29291F] dark:text-[#f1f3f2]">
+                      {emp.designation || "—"}
+                    </p>
+                    <p>{emp.department || "—"}</p>
+                    <p className="flex items-center gap-1.5 truncate">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#A0A19D]" />
+                      <span className="truncate">{emp.email}</span>
+                    </p>
+                    {emp.mobile && (
+                      <p className="flex items-center gap-1.5">
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-[#A0A19D]" />
+                        <span>{emp.mobile}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-auto flex items-center justify-between border-t border-[#E3E5E4] pt-2.5 dark:border-[#323734]">
+                    <span className="text-[11px] text-[#A0A19D]">
+                      Joined {formatDate(emp.joining_date)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {can("employees", "edit") && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(emp)}
+                          title="Edit employee"
+                          aria-label="Edit employee"
+                          className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-[#E3E5E4] bg-white text-[#29291F] hover:bg-[#EDEDEA] dark:border-[#323734] dark:bg-[#1f2220] dark:text-[#f1f3f2]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {isAdmin && emp.profile_id && (
+                        <button
+                          type="button"
+                          onClick={() => openPasswordModal(emp)}
+                          title="Create / reset password"
+                          aria-label="Create or reset password"
+                          className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-[#29291F] text-white hover:bg-[#3a3a2d] dark:bg-[#FA4548]"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+          <Card className="overflow-hidden p-0">
+            <PaginationBar
+              page={pg.page}
+              pageSize={pg.pageSize}
+              totalItems={pg.totalItems}
+              onPageChange={pg.setPage}
+              onPageSizeChange={pg.setPageSize}
+              className="border-t-0"
+            />
+          </Card>
+        </div>
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
@@ -269,8 +399,23 @@ export default function EmployeesPage() {
                 {pg.paginatedItems.map((emp) => (
                   <tr key={emp.id} className="hover:bg-[#EDEDEA]/60 dark:hover:bg-[#282c2a]/60">
                     <td className="p-3.5">
-                      <p className="font-semibold text-[#29291F] dark:text-white">{emp.full_name}</p>
-                      <p className="text-xs text-[#777873]">{emp.employee_code} · {emp.email}</p>
+                      <div className="flex items-center gap-2.5">
+                        {emp.profile?.avatar_url ? (
+                          <img
+                            src={emp.profile.avatar_url}
+                            alt={emp.full_name}
+                            className="h-9 w-9 shrink-0 rounded-[10px] border border-[#E3E5E4] object-cover dark:border-[#323734]"
+                          />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#29291F] text-xs font-bold text-white dark:bg-[#FA4548]">
+                            {(emp.full_name || emp.email || "TK").slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <p className="font-semibold text-[#29291F] dark:text-white">{emp.full_name}</p>
+                          <p className="text-xs text-[#777873]">{emp.employee_code} · {emp.email}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="p-3.5 text-xs">{emp.department || "—"}</td>
                     <td className="p-3.5 text-xs">{emp.designation || "—"}</td>
