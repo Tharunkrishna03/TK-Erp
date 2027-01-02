@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from django.db import connection
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
@@ -88,6 +89,12 @@ def detect_intent(message: str, last_intent: str | None = None) -> str:
     text = message.lower().strip()
 
     # Direct module matches
+    if any(k in text for k in ("daily update", "today update", "today's update", "morning briefing", "daily report", "today summary", "what happened today", "status today", "daily briefing")):
+        return "daily_update"
+    if any(k in text for k in ("intern", "internship", "certificate", "stipend", "candidate", "application")):
+        return "internships"
+    if any(k in text for k in ("website lead", "website inquiry", "website enquiries", "cms", "announcement banner", "corporate website", "site content")):
+        return "website"
     if any(k in text for k in ("summary", "overview", "compare", "performance", "analytics", "report")):
         return "summary"
     if any(k in text for k in ("holiday", "present", "absent", "attendance", "leave", "who is in", "employee")):
@@ -405,9 +412,159 @@ def _handle_summary(user, _message: str) -> dict[str, Any]:
     }
 
 
+def _handle_daily_update(user, _message: str) -> dict[str, Any]:
+    today = timezone.localdate()
+    bullets: list[str] = []
+    links: list[dict[str, str]] = []
+
+    if _can_view_leads(user):
+        leads_today = _leads_qs(user).filter(created_at__date=today).count()
+        web_today = _leads_qs(user).filter(created_at__date=today, lead_source="Website").count()
+        fu_today = _followups_qs(user).filter(status="Pending", followup_date=today).count()
+        fu_overdue = _followups_qs(user).filter(status="Pending", followup_date__lt=today).count()
+        mtg_qs = Meeting.objects.filter(meeting_date=today)
+        if not (_is_full_admin(user) or user.has_role("sales_manager")):
+            mtg_qs = mtg_qs.filter(assigned_to_id=user.id)
+        quotes_today = Quotation.objects.filter(quotation_date=today).count()
+        bullets.append(f"• **Leads Added Today:** {leads_today} ({web_today} from corporate website)")
+        bullets.append(f"• **Follow-ups:** {fu_today} due today, {fu_overdue} overdue")
+        bullets.append(f"• **Meetings Today:** {mtg_qs.count()} scheduled")
+        bullets.append(f"• **Quotations Created Today:** {quotes_today}")
+        links.extend([
+            {"label": "Leads", "href": "/leads"},
+            {"label": "Follow-ups", "href": "/followups"},
+            {"label": "Meetings", "href": "/meetings"},
+        ])
+
+    if _can_view_projects(user):
+        due_today = _tasks_qs(user).filter(due_date=today).exclude(status="Completed").count()
+        overdue_t = _tasks_qs(user).filter(due_date__lt=today).exclude(status="Completed").count()
+        bullets.append(f"• **Tasks:** {due_today} due today, {overdue_t} overdue")
+        links.append({"label": "Tasks", "href": "/tasks"})
+
+    if _can_view_payments(user):
+        pay_today = Payment.objects.filter(payment_date=today).aggregate(rev=Sum("amount_received"))["rev"] or 0
+        bullets.append(f"• **Payments Received Today:** {_fmt_inr(pay_today)}")
+        links.append({"label": "Payments", "href": "/payments"})
+
+    if _can_view_hr(user):
+        present = Attendance.objects.filter(attendance_date=today, status__in=["Present", "Work From Home"]).count()
+        late = Attendance.objects.filter(attendance_date=today, is_late=True).count()
+        pending_leaves = LeaveRequest.objects.filter(status="Pending").count()
+        bullets.append(f"• **Attendance Today:** {present} present ({late} late), {pending_leaves} pending leave(s)")
+        links.append({"label": "Leaves", "href": "/leaves"})
+
+        with connection.cursor() as cur:
+            cur.execute("SELECT count(*) FROM public.internship_applications WHERE created_at::date = %s", [today])
+            apps_today = cur.fetchone()[0]
+            cur.execute("SELECT count(*) FROM public.intern_profiles WHERE status = 'Active'")
+            active_interns = cur.fetchone()[0]
+        bullets.append(f"• **Internships Today:** {apps_today} new application(s), {active_interns} active intern(s)")
+        links.append({"label": "Internships", "href": "/internships"})
+
+    return {
+        "answer": f"Daily ERP Update for **{today}**:\n\n" + ("\n".join(bullets) if bullets else "No daily metrics authorized for your role."),
+        "table": None,
+        "links": links,
+    }
+
+
+def _handle_internships(user, _message: str) -> dict[str, Any]:
+    if not (_can_view_hr(user) or user.has_role("mentor") or user.has_role("intern")):
+        return {"answer": "Internship data is restricted to Admin, HR, Mentors, and Interns.", "table": None, "links": []}
+
+    with connection.cursor() as cur:
+        if user.has_role("intern") and not _can_view_hr(user) and not user.has_role("mentor"):
+            cur.execute(
+                """
+                SELECT ip.intern_code, pr.title, ip.progress_percentage, ip.status
+                FROM public.intern_profiles ip
+                LEFT JOIN public.internship_programs pr ON pr.id = ip.program_id
+                WHERE ip.profile_id = %s
+                LIMIT 1
+                """,
+                [str(user.id)],
+            )
+            row = cur.fetchone()
+            if not row:
+                return {"answer": "No internship profile is linked to your account yet.", "table": None, "links": []}
+            return {
+                "answer": f"Your Internship (**{row[0]}**): **{row[1] or 'Track'}** — {row[2]}% complete (**{row[3]}**).",
+                "table": None,
+                "links": [{"label": "Open Internships", "href": "/internships"}],
+            }
+
+        cur.execute("SELECT count(*) FROM public.internship_programs WHERE status = 'Active'")
+        programs = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM public.internship_applications")
+        apps = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM public.internship_applications WHERE status = 'Selected'")
+        selected = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM public.intern_profiles WHERE status = 'Active'")
+        active = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM public.internship_certificates")
+        certs = cur.fetchone()[0]
+        cur.execute(
+            """
+            SELECT candidate_name, email, college, status
+            FROM public.internship_applications
+            ORDER BY created_at DESC
+            LIMIT 10
+            """
+        )
+        recent = cur.fetchall()
+
+    return {
+        "answer": (
+            f"Internship Overview: **{programs}** active program(s), **{apps}** application(s) "
+            f"(**{selected}** selected), **{active}** active intern(s), and **{certs}** certificate(s) issued."
+        ),
+        "table": {
+            "headers": ["Candidate", "Email", "College", "Status"],
+            "rows": [[r[0], r[1], r[2] or "—", r[3]] for r in recent],
+        } if recent else None,
+        "links": [{"label": "Open Internships", "href": "/internships"}],
+    }
+
+
+def _handle_website(user, _message: str) -> dict[str, Any]:
+    if not (_can_view_leads(user) or _is_full_admin(user)):
+        return {"answer": "Website & CMS insights are restricted to Sales and Admin roles.", "table": None, "links": []}
+
+    web_leads = _leads_qs(user).filter(lead_source="Website").order_by("-created_at")
+    recent = list(web_leads[:10])
+    banner_status = "Off"
+    cms_proj_count = 0
+    with connection.cursor() as cur:
+        cur.execute("SELECT section_key, content FROM public.website_content WHERE section_key IN ('announcement', 'projects')")
+        for key, content in cur.fetchall():
+            if key == "announcement" and isinstance(content, dict) and content.get("enabled"):
+                banner_status = f"On ({content.get('text', '')[:50]})"
+            if key == "projects" and isinstance(content, dict):
+                cms_proj_count = len(content.get("items") or [])
+
+    return {
+        "answer": (
+            f"Website & CMS Status: **{web_leads.count()}** total website inquiry lead(s), "
+            f"announcement banner **{banner_status}**, and **{cms_proj_count}** CMS-published project(s)."
+        ),
+        "table": {
+            "headers": ["Code", "Name / Business", "Mobile", "Status", "Date"],
+            "rows": [[l.lead_code, l.business_name, l.mobile or "—", l.status, str(l.created_at.date())] for l in recent],
+        } if recent else None,
+        "links": [
+            {"label": "Leads", "href": "/leads"},
+            {"label": "Website CMS", "href": "/website"},
+        ],
+    }
+
+
 def answer_question(user, message: str, last_intent: str | None = None) -> dict[str, Any]:
     intent = detect_intent(message, last_intent=last_intent)
     handlers = {
+        "daily_update": _handle_daily_update,
+        "internships": _handle_internships,
+        "website": _handle_website,
         "leads": _handle_leads,
         "followups": _handle_followups,
         "meetings": _handle_meetings,

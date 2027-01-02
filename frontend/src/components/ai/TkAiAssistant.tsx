@@ -36,8 +36,10 @@ interface ChatMessage {
 }
 
 const SUGGESTIONS = [
+  "Give me today's daily update",
   "Give me this month's business summary",
-  "Show businesses without websites",
+  "Show website inquiries and CMS status",
+  "Give me the internship summary",
   "Which follow-ups are overdue?",
   "How many active projects do we have?",
   "What is our total revenue?",
