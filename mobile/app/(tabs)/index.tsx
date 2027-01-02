@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "@/store/authStore";
@@ -76,6 +76,7 @@ export default function HomeScreen() {
   const qc = useQueryClient();
   const profile = useAuthStore((s) => s.profile);
   const userId = useAuthStore((s) => s.userId);
+  const refreshProfile = useAuthStore((s) => s.refreshProfile);
 
   const attQuery = useQuery({
     queryKey: ["attendance-my", userId],
@@ -145,6 +146,7 @@ export default function HomeScreen() {
         <RefreshControl
           refreshing={refreshing}
           onRefresh={() => {
+            refreshProfile();
             attQuery.refetch();
             tasksQuery.refetch();
             holidaysQuery.refetch();
@@ -172,10 +174,29 @@ export default function HomeScreen() {
         </View>
       ) : null}
       <View style={styles.heroCard}>
-        <Text style={styles.greeting}>Hello, {profile?.full_name?.split(" ")[0] || "Team"}</Text>
-        <Text style={styles.meta}>
-          {profile?.designation || "Employee"} · {profile?.department || "TK Infotechsoft"}
-        </Text>
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.greeting}>Hello, {profile?.full_name?.split(" ")[0] || "Team"}</Text>
+            <Text style={styles.meta}>
+              {profile?.designation || "Employee"} · {profile?.department || "TK Infotechsoft"}
+            </Text>
+          </View>
+          <Pressable onPress={() => router.push("/(tabs)/profile")}>
+            {profile?.avatar_url ? (
+              <Image
+                source={{ uri: profile.avatar_url }}
+                style={styles.heroAvatarImg}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.heroAvatar}>
+                <Text style={styles.heroAvatarText}>
+                  {(profile?.full_name || profile?.email || "TK").slice(0, 2).toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        </View>
         <View style={styles.actionRow}>
           {!todayAtt?.check_in_at ? (
             <Pressable style={styles.primaryBtn} onPress={() => checkIn.mutate()} disabled={checkIn.isPending}>
@@ -307,6 +328,10 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   heroCard: { backgroundColor: colors.card, borderRadius: 22, padding: 20, borderWidth: 1, borderColor: colors.border },
+  heroTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  heroAvatar: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
+  heroAvatarImg: { width: 48, height: 48, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border },
+  heroAvatarText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   greeting: { fontSize: 22, fontWeight: "800", color: colors.text },
   meta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   actionRow: { marginTop: 16 },

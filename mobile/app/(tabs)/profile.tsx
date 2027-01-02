@@ -1,24 +1,18 @@
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { fetchMyInternship } from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
-interface InternMeResponse {
-  intern: {
-    intern_code: string;
-    program_title?: string | null;
-    duration_label?: string | null;
-    mentor_name?: string | null;
-    status: string;
-  } | null;
-  evaluation: { final_score: number } | null;
-  certificate: { certificate_number: string; issue_date: string } | null;
-}
-
 export default function ProfileScreen() {
-  const { profile, userId, signOut } = useAuthStore();
+  const { profile, userId, refreshProfile, signOut } = useAuthStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    refreshProfile();
+  }, [refreshProfile]);
+
   const internQuery = useQuery({
     queryKey: ["internship-me", userId],
     queryFn: () => fetchMyInternship(userId),
@@ -27,35 +21,83 @@ export default function ProfileScreen() {
   const evaluation = internQuery.data?.evaluation ?? null;
   const cert = internQuery.data?.certificate ?? null;
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refreshProfile(), internQuery.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ padding: 16, gap: 14 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+    >
       <View style={styles.card}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {(profile?.full_name || profile?.email || "TK").slice(0, 2).toUpperCase()}
-          </Text>
-        </View>
+        {profile?.avatar_url ? (
+          <Image
+            source={{ uri: profile.avatar_url }}
+            style={styles.avatarImg}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>
+              {(profile?.full_name || profile?.email || "TK").slice(0, 2).toUpperCase()}
+            </Text>
+          </View>
+        )}
         <Text style={styles.name}>{profile?.full_name || "Employee"}</Text>
         <Text style={styles.sub}>{profile?.email}</Text>
       </View>
 
       <View style={styles.card}>
-        <View style={styles.row}><Text style={styles.label}>Department</Text><Text style={styles.val}>{profile?.department || "—"}</Text></View>
-        <View style={styles.row}><Text style={styles.label}>Designation</Text><Text style={styles.val}>{profile?.designation || "—"}</Text></View>
-        <View style={styles.row}><Text style={styles.label}>Phone</Text><Text style={styles.val}>{profile?.phone || "—"}</Text></View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Department</Text>
+          <Text style={styles.val}>{profile?.department || "—"}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>Designation</Text>
+          <Text style={styles.val}>{profile?.designation || "—"}</Text>
+        </View>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <Text style={styles.label}>Phone</Text>
+          <Text style={styles.val}>{profile?.phone || "—"}</Text>
+        </View>
       </View>
 
       {intern ? (
         <View style={styles.card}>
-          <View style={styles.row}><Text style={styles.label}>Intern ID</Text><Text style={styles.val}>{intern.intern_code}</Text></View>
-          <View style={styles.row}><Text style={styles.label}>Program</Text><Text style={styles.val}>{intern.program_title || "—"}</Text></View>
-          <View style={styles.row}><Text style={styles.label}>Mentor</Text><Text style={styles.val}>{intern.mentor_name || "Unassigned"}</Text></View>
-          <View style={styles.row}><Text style={styles.label}>Status</Text><Text style={styles.val}>{intern.status}</Text></View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Intern ID</Text>
+            <Text style={styles.val}>{intern.intern_code}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Program</Text>
+            <Text style={styles.val}>{intern.program_title || "—"}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Mentor</Text>
+            <Text style={styles.val}>{intern.mentor_name || "Unassigned"}</Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.label}>Status</Text>
+            <Text style={styles.val}>{intern.status}</Text>
+          </View>
           {evaluation ? (
-            <View style={styles.row}><Text style={styles.label}>Evaluation</Text><Text style={[styles.val, { color: colors.success }]}>{evaluation.final_score}%</Text></View>
+            <View style={styles.row}>
+              <Text style={styles.label}>Evaluation</Text>
+              <Text style={[styles.val, { color: colors.success }]}>{evaluation.final_score}%</Text>
+            </View>
           ) : null}
           {cert ? (
-            <View style={styles.row}><Text style={styles.label}>Certificate</Text><Text style={[styles.val, { color: colors.success }]}>{cert.certificate_number}</Text></View>
+            <View style={[styles.row, { borderBottomWidth: 0 }]}>
+              <Text style={styles.label}>Certificate</Text>
+              <Text style={[styles.val, { color: colors.success }]}>{cert.certificate_number}</Text>
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -70,7 +112,8 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   card: { backgroundColor: colors.card, borderRadius: 22, padding: 20, borderWidth: 1, borderColor: colors.border, alignItems: "center" },
-  avatar: { width: 68, height: 68, borderRadius: 22, backgroundColor: colors.text, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  avatar: { width: 76, height: 76, borderRadius: 24, backgroundColor: colors.text, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  avatarImg: { width: 76, height: 76, borderRadius: 24, marginBottom: 10, borderWidth: 2, borderColor: colors.border },
   avatarText: { color: "#FFFFFF", fontSize: 22, fontWeight: "800" },
   name: { fontSize: 18, fontWeight: "800", color: colors.text },
   sub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },

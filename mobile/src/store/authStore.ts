@@ -17,16 +17,55 @@ interface AuthState {
   profile: EmployeeProfile | null;
   isReady: boolean;
   loadSession: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
+async function fetchMergedProfile(userId: string): Promise<EmployeeProfile | null> {
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, phone, avatar_url, designation, department, is_active")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!prof) return null;
+
+  const merged: EmployeeProfile = { ...(prof as EmployeeProfile) };
+  if (!merged.department || !merged.designation || !merged.phone) {
+    const { data: emp } = await supabase
+      .from("employees")
+      .select("department, designation, mobile")
+      .eq("profile_id", userId)
+      .maybeSingle();
+    if (emp) {
+      merged.department = merged.department || emp.department || null;
+      merged.designation = merged.designation || emp.designation || null;
+      merged.phone = merged.phone || emp.mobile || null;
+    }
+  }
+  return merged;
+}
+
 let authListenerAttached = false;
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   userId: null,
   profile: null,
   isReady: false,
+
+  refreshProfile: async () => {
+    const uid = get().userId;
+    if (!isSupabaseConfigured || !uid) return;
+    try {
+      const merged = await fetchMergedProfile(uid);
+      if (merged) {
+        set({ profile: merged });
+      }
+    } catch {
+      // Keep existing profile on transient failure
+    }
+  },
 
   loadSession: async () => {
     if (!isSupabaseConfigured) {
@@ -54,19 +93,15 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ userId: null, profile: null, isReady: true });
         return;
       }
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
+      const merged = await fetchMergedProfile(user.id);
 
-      if (!prof || !prof.is_active) {
+      if (!merged || !merged.is_active) {
         await supabase.auth.signOut();
         set({ userId: null, profile: null, isReady: true });
         return;
       }
 
-      set({ userId: user.id, profile: prof as EmployeeProfile, isReady: true });
+      set({ userId: user.id, profile: merged, isReady: true });
     } catch {
       set({ userId: null, profile: null, isReady: true });
     }
@@ -83,16 +118,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (error || !data.user) {
       throw new Error(error?.message || "Invalid email or password.");
     }
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", data.user.id)
-      .maybeSingle();
-    if (!prof || !prof.is_active) {
+    const merged = await fetchMergedProfile(data.user.id);
+    if (!merged || !merged.is_active) {
       await supabase.auth.signOut();
       throw new Error("Account is pending administrator activation.");
     }
-    set({ userId: data.user.id, profile: prof as EmployeeProfile, isReady: true });
+    set({ userId: data.user.id, profile: merged, isReady: true });
   },
 
   signOut: async () => {

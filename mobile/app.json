@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.tkinfotechsoft.employee",
-      "versionCode": 5,
+      "versionCode": 6,
       "softwareKeyboardLayoutMode": "pan",
       "permissions": [
         "INTERNET",
