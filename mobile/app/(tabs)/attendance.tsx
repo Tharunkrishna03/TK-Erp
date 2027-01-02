@@ -1,7 +1,8 @@
 import React from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
+import { checkInToday, checkOutToday, fetchMyAttendance } from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
 interface AttendanceRow {
@@ -16,22 +17,23 @@ interface AttendanceRow {
 
 export default function AttendanceScreen() {
   const qc = useQueryClient();
+  const userId = useAuthStore((s) => s.userId);
   const { data = [], refetch, isRefetching, error } = useQuery({
-    queryKey: ["attendance-my"],
-    queryFn: () => apiRequest<AttendanceRow[]>("/api/attendance/my/"),
+    queryKey: ["attendance-my", userId],
+    queryFn: () => fetchMyAttendance(userId),
   });
 
   const today = new Date().toISOString().slice(0, 10);
   const todayRow = data.find((r) => r.attendance_date === today);
 
   const checkIn = useMutation({
-    mutationFn: () => apiRequest("/api/attendance/check-in/", { method: "POST", body: JSON.stringify({ status: "Present" }) }),
+    mutationFn: () => checkInToday(),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["attendance-my"] }),
     onError: (e: Error) => Alert.alert("Check-in Failed", e.message),
   });
 
   const checkOut = useMutation({
-    mutationFn: () => apiRequest("/api/attendance/check-out/", { method: "POST", body: JSON.stringify({ break_minutes: 0 }) }),
+    mutationFn: () => checkOutToday(),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["attendance-my"] }),
     onError: (e: Error) => Alert.alert("Check-out Failed", e.message),
   });

@@ -3,7 +3,16 @@ import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "@/store/authStore";
-import { apiRequest } from "@/lib/api";
+import {
+  checkInToday,
+  checkOutToday,
+  fetchMyAttendance,
+  fetchMyInternship,
+  fetchMyNotifications,
+  fetchMyTasks,
+  fetchPublishedHolidays,
+  markNotificationRead,
+} from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
 interface AttendanceRow {
@@ -66,34 +75,32 @@ export default function HomeScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const profile = useAuthStore((s) => s.profile);
+  const userId = useAuthStore((s) => s.userId);
 
   const attQuery = useQuery({
-    queryKey: ["attendance-my"],
-    queryFn: () => apiRequest<AttendanceRow[]>("/api/attendance/my/"),
+    queryKey: ["attendance-my", userId],
+    queryFn: () => fetchMyAttendance(userId),
   });
   const tasksQuery = useQuery({
-    queryKey: ["tasks-my"],
-    queryFn: () => apiRequest<TaskRow[]>("/api/tasks/my/"),
+    queryKey: ["tasks-my", userId],
+    queryFn: () => fetchMyTasks(userId),
   });
   const holidaysQuery = useQuery({
     queryKey: ["holidays"],
-    queryFn: () => apiRequest<HolidayRow[]>("/api/company-holidays/"),
+    queryFn: () => fetchPublishedHolidays(),
   });
   const notifsQuery = useQuery({
-    queryKey: ["notifications-my"],
-    queryFn: async () => {
-      const res = await apiRequest<NotificationRow[] | { results?: NotificationRow[] }>("/api/notifications/");
-      return Array.isArray(res) ? res : res?.results ?? [];
-    },
+    queryKey: ["notifications-my", userId],
+    queryFn: () => fetchMyNotifications(userId),
   });
   const unreadNotifs = (notifsQuery.data ?? []).filter((n) => !n.is_read).slice(0, 5);
   const markRead = useMutation({
-    mutationFn: (id: string) => apiRequest(`/api/notifications/${id}/read/`, { method: "PATCH" }),
+    mutationFn: (id: string) => markNotificationRead(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications-my"] }),
   });
   const internQuery = useQuery({
-    queryKey: ["internship-me"],
-    queryFn: () => apiRequest<InternMeResponse>("/api/internships/me/"),
+    queryKey: ["internship-me", userId],
+    queryFn: () => fetchMyInternship(userId),
   });
   const intern = internQuery.data?.intern ?? null;
   const internEval = internQuery.data?.evaluation ?? null;
@@ -105,7 +112,7 @@ export default function HomeScreen() {
   const completedTasks = (tasksQuery.data ?? []).filter((t) => t.status === "Completed").length;
 
   const checkIn = useMutation({
-    mutationFn: () => apiRequest("/api/attendance/check-in/", { method: "POST", body: JSON.stringify({ status: "Present" }) }),
+    mutationFn: () => checkInToday(),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["attendance-my"] });
       Alert.alert("Checked In", "Server timestamp recorded.");
@@ -114,7 +121,7 @@ export default function HomeScreen() {
   });
 
   const checkOut = useMutation({
-    mutationFn: () => apiRequest("/api/attendance/check-out/", { method: "POST", body: JSON.stringify({ break_minutes: 0 }) }),
+    mutationFn: () => checkOutToday(),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["attendance-my"] });
       Alert.alert("Checked Out", "Working hours calculated.");

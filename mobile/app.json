@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.tkinfotechsoft.employee",
-      "versionCode": 4,
+      "versionCode": 5,
       "softwareKeyboardLayoutMode": "pan",
       "permissions": [
         "INTERNET",
@@ -38,7 +38,7 @@
       [
         "expo-font",
         {
-          "fonts": ["./assets/fonts/Ionicons.ttf"]
+          "fonts": ["./assets/fonts/ionicons.ttf"]
         }
       ],
       "expo-asset"

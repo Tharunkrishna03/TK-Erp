@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
+import { fetchMyTasks, updateMyTaskStatus } from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
 interface TaskRow {
@@ -18,15 +19,16 @@ const FILTERS = ["All", "To Do", "In Progress", "Review", "Completed"];
 
 export default function TasksScreen() {
   const qc = useQueryClient();
+  const userId = useAuthStore((s) => s.userId);
   const [filter, setFilter] = useState("All");
   const { data = [], refetch, isRefetching, error } = useQuery({
-    queryKey: ["tasks-my"],
-    queryFn: () => apiRequest<TaskRow[]>("/api/tasks/my/"),
+    queryKey: ["tasks-my", userId],
+    queryFn: () => fetchMyTasks(userId),
   });
 
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
-      apiRequest(`/api/tasks/${id}/status/`, { method: "PATCH", body: JSON.stringify({ status }) }),
+      updateMyTaskStatus(id, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks-my"] }),
     onError: (e: Error) => Alert.alert("Update Failed", e.message),
   });

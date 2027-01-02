@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
-import { apiRequest } from "@/lib/api";
+import { fetchMyInternship } from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
 interface InternMeResponse {
@@ -18,10 +18,10 @@ interface InternMeResponse {
 }
 
 export default function ProfileScreen() {
-  const { profile, signOut } = useAuthStore();
+  const { profile, userId, signOut } = useAuthStore();
   const internQuery = useQuery({
-    queryKey: ["internship-me"],
-    queryFn: () => apiRequest<InternMeResponse>("/api/internships/me/"),
+    queryKey: ["internship-me", userId],
+    queryFn: () => fetchMyInternship(userId),
   });
   const intern = internQuery.data?.intern ?? null;
   const evaluation = internQuery.data?.evaluation ?? null;

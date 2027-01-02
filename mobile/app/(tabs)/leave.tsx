@@ -1,7 +1,15 @@
 import React, { useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
+import {
+  applyMyLeave,
+  cancelMyLeave,
+  fetchMyLeaveBalances,
+  fetchMyLeaves,
+  fetchPublishedHolidays,
+  type LeaveRow,
+} from "@/lib/mobileData";
 import { colors } from "@/theme/colors";
 
 interface HolidayRow {
@@ -10,19 +18,6 @@ interface HolidayRow {
   start_date: string;
   end_date: string;
   holiday_type: string;
-}
-
-interface LeaveRow {
-  id: string;
-  leave_type: string;
-  start_date: string;
-  end_date: string;
-  duration_type?: string;
-  days_count: number;
-  status: string;
-  reason: string;
-  approval_comments?: string | null;
-  rejection_reason?: string | null;
 }
 
 interface BalanceRow {
@@ -46,6 +41,7 @@ const DURATIONS = ["Full Day", "First Half", "Second Half"] as const;
 
 export default function LeaveScreen() {
   const qc = useQueryClient();
+  const userId = useAuthStore((s) => s.userId);
   const today = new Date().toISOString().slice(0, 10);
 
   const [leaveType, setLeaveType] = useState("Casual Leave");
@@ -55,29 +51,26 @@ export default function LeaveScreen() {
   const [reason, setReason] = useState("");
 
   const leavesQ = useQuery({
-    queryKey: ["leaves-my"],
-    queryFn: () => apiRequest<LeaveRow[]>("/api/leaves/my/"),
+    queryKey: ["leaves-my", userId],
+    queryFn: () => fetchMyLeaves(userId),
   });
   const balancesQ = useQuery({
-    queryKey: ["leaves-balance"],
-    queryFn: () => apiRequest<BalanceRow[]>("/api/leaves/balance/"),
+    queryKey: ["leaves-balance", userId],
+    queryFn: () => fetchMyLeaveBalances(userId),
   });
   const holidaysQ = useQuery({
     queryKey: ["holidays"],
-    queryFn: () => apiRequest<HolidayRow[]>("/api/company-holidays/"),
+    queryFn: () => fetchPublishedHolidays(),
   });
 
   const applyLeave = useMutation({
     mutationFn: () =>
-      apiRequest<LeaveRow>("/api/leaves/apply/", {
-        method: "POST",
-        body: JSON.stringify({
-          leave_type: leaveType,
-          duration_type: durationType,
-          start_date: startDate.trim(),
-          end_date: durationType === "Full Day" ? endDate.trim() : startDate.trim(),
-          reason: reason.trim(),
-        }),
+      applyMyLeave(userId, {
+        leave_type: leaveType,
+        duration_type: durationType,
+        start_date: startDate.trim(),
+        end_date: durationType === "Full Day" ? endDate.trim() : startDate.trim(),
+        reason: reason.trim(),
       }),
     onSuccess: (created) => {
       setReason("");
@@ -92,8 +85,7 @@ export default function LeaveScreen() {
   });
 
   const cancelLeave = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest(`/api/leaves/${id}/cancel/`, { method: "POST" }),
+    mutationFn: (id: string) => cancelMyLeave(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["leaves-my"] });
       qc.invalidateQueries({ queryKey: ["leaves-balance"] });
